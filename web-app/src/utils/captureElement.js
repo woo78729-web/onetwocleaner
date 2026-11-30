@@ -157,6 +157,19 @@ function canvasToBlob(canvas, type = 'image/jpeg', quality = 0.88) {
   });
 }
 
+function dataUrlToBlob(dataUrl) {
+  const [header, data] = String(dataUrl || '').split(',');
+  const mime = header.match(/data:(.*?);/)?.[1] || 'image/jpeg';
+  const binary = atob(data || '');
+  const bytes = new Uint8Array(binary.length);
+
+  for (let index = 0; index < binary.length; index += 1) {
+    bytes[index] = binary.charCodeAt(index);
+  }
+
+  return new Blob([bytes], { type: mime });
+}
+
 function triggerDownload(url, filename) {
   const link = document.createElement('a');
   link.href = url;
@@ -168,23 +181,95 @@ function triggerDownload(url, filename) {
   link.remove();
 }
 
-async function shareOrDownloadBlob(blob, filename) {
-  if (!blob) {
+function isIosCaptureEnvironment() {
+  if (typeof navigator === 'undefined') {
     return false;
   }
 
-  const file = new File([blob], filename, { type: blob.type || 'image/jpeg' });
+  return /iPad|iPhone|iPod/i.test(navigator.userAgent)
+    || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+}
 
-  if (
-    isMobileCaptureEnvironment()
+function canShareImageFile(file) {
+  return Boolean(
+    file
     && typeof navigator !== 'undefined'
     && typeof navigator.share === 'function'
     && typeof navigator.canShare === 'function'
-    && navigator.canShare({ files: [file] })
-  ) {
+    && navigator.canShare({ files: [file] }),
+  );
+}
+
+export function shouldAutoDownloadSuccessCard() {
+  // iPhone 必須由點擊叫出分享窗；其餘裝置可直接開始下載
+  return !isIosCaptureEnvironment();
+}
+
+export function canSharePreparedFile(prepared) {
+  return isMobileCaptureEnvironment() && canShareImageFile(prepared?.file);
+}
+
+export async function prepareSuccessCardFile({
+  filename = 'screenshot.jpg',
+  rows = [],
+} = {}) {
+  await yieldToMain();
+
+  const scale = isMobileCaptureEnvironment() ? MOBILE_SCALE : DESKTOP_SCALE;
+  const canvas = drawSuccessCard(rows, scale);
+
+  if (!canvas) {
+    return null;
+  }
+
+  await yieldToMain();
+
+  const safeName = filename.endsWith('.jpg') ? filename : `${filename}.jpg`;
+  const quality = isMobileCaptureEnvironment() ? 0.84 : 0.9;
+  let blob = null;
+
+  try {
+    blob = await canvasToBlob(canvas, 'image/jpeg', quality);
+  } catch {
+    blob = null;
+  }
+
+  if (!blob) {
+    const dataUrl = canvas.toDataURL('image/jpeg', quality);
+    if (!dataUrl || dataUrl.length < 32) {
+      return null;
+    }
+    blob = dataUrlToBlob(dataUrl);
+  }
+
+  const file = new File([blob], safeName, { type: 'image/jpeg' });
+
+  return {
+    blob,
+    file,
+    filename: safeName,
+    url: URL.createObjectURL(blob),
+  };
+}
+
+export function downloadPreparedFile(prepared) {
+  if (!prepared?.url || !prepared?.filename) {
+    return false;
+  }
+
+  triggerDownload(prepared.url, prepared.filename);
+  return true;
+}
+
+export async function presentPreparedFile(prepared) {
+  if (!prepared?.file) {
+    return false;
+  }
+
+  if (canSharePreparedFile(prepared)) {
     try {
       await navigator.share({
-        files: [file],
+        files: [prepared.file],
         title: '預約完成',
       });
       return true;
@@ -192,54 +277,8 @@ async function shareOrDownloadBlob(blob, filename) {
       if (error?.name === 'AbortError') {
         return true;
       }
-      // fall through to download
     }
   }
 
-  const url = URL.createObjectURL(blob);
-
-  try {
-    triggerDownload(url, filename);
-    return true;
-  } finally {
-    window.setTimeout(() => URL.revokeObjectURL(url), 1500);
-  }
-}
-
-export function shouldAutoDownloadSuccessCard() {
-  return !isMobileCaptureEnvironment();
-}
-
-export async function downloadSuccessCardJpg({ filename = 'screenshot.jpg', rows = [] } = {}) {
-  await yieldToMain();
-
-  const scale = isMobileCaptureEnvironment() ? MOBILE_SCALE : DESKTOP_SCALE;
-  const canvas = drawSuccessCard(rows, scale);
-
-  if (!canvas) {
-    return false;
-  }
-
-  await yieldToMain();
-
-  const safeName = filename.endsWith('.jpg') ? filename : `${filename}.jpg`;
-  let blob = null;
-
-  try {
-    blob = await canvasToBlob(canvas, 'image/jpeg', isMobileCaptureEnvironment() ? 0.84 : 0.9);
-  } catch {
-    blob = null;
-  }
-
-  // 部分舊瀏覽器 toBlob 失敗時退回 data URL
-  if (!blob) {
-    const dataUrl = canvas.toDataURL('image/jpeg', 0.88);
-    if (!dataUrl || dataUrl.length < 32) {
-      return false;
-    }
-    triggerDownload(dataUrl, safeName);
-    return true;
-  }
-
-  return shareOrDownloadBlob(blob, safeName);
+  return downloadPreparedFile(prepared);
 }
