@@ -163,12 +163,12 @@
   position: relative;
   top: -0.55em;
   font-size: 12px;
-  font-weight: 600;
+  font-weight: 800;
   line-height: 1;
   padding-right: 8px;
   text-align: right;
   white-space: nowrap;
-  color: #5f6368;
+  color: #202124;
 }
 
 .schedule-workspace.schedule-calendar .rbc-time-column .rbc-timeslot-group,
@@ -188,6 +188,10 @@
 
 .schedule-workspace.schedule-calendar .rbc-timeslot-group > .rbc-time-slot:first-child {
   border-top: none;
+}
+
+.schedule-workspace.schedule-calendar .rbc-time-content .rbc-timeslot-group {
+  border-bottom: 2px solid #bdc1c6;
 }
 
 .schedule-workspace.schedule-calendar .rbc-toolbar {
@@ -1498,7 +1502,7 @@
     position: relative;
     top: -0.55em;
     font-size: 11px;
-    font-weight: 600;
+    font-weight: 800;
     line-height: 1;
     padding-right: 6px;
     text-align: right;
@@ -2059,7 +2063,7 @@
 }
 
 .schedule-workspace.schedule-calendar .rbc-event.rbc-event-reported {
-  box-shadow: inset 0 0 0 2px rgba(0, 123, 255, 0.85) !important;
+  box-shadow: inset 0 0 0 3px #ffe082 !important;
 }
 
 .schedule-workspace.schedule-calendar .rbc-event.rbc-event-leave,
@@ -3992,7 +3996,7 @@
 }
 
 .schedule-workspace .rbc-event.rbc-event-reported {
-  box-shadow: inset 0 0 0 2px rgba(0, 123, 255, 0.85) !important;
+  box-shadow: inset 0 0 0 3px #ffe082 !important;
 }
 
 .schedule-form-overlay {
