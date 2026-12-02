@@ -508,6 +508,10 @@ class AcCleaningApi {
     return this.request('GET', '/admin/ad-revenue-report', { params });
   }
 
+  startAdRevenueSettlement(payload = {}) {
+    return this.request('POST', '/admin/ad-revenue-report/start-settlement', { body: payload });
+  }
+
   getRemittanceTracking(yearMonth) {
     return this.request('GET', '/admin/remittance-tracking', { params: { year_month: yearMonth } });
   }

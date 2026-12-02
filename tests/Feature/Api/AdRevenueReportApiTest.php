@@ -237,4 +237,143 @@ class AdRevenueReportApiTest extends TestCase
 
         Carbon::setTestNow();
     }
+
+    public function test_formal_settlement_starts_today_and_counts_later_orders_by_week(): void
+    {
+        Carbon::setTestNow(Carbon::create(2026, 11, 10, 15, 0, 0, 'Asia/Taipei'));
+        Sanctum::actingAs($this->admin);
+
+        $beforeStart = DailySchedule::query()->create($this->scheduleAttributes([
+            'user_id' => $this->employee->id,
+            'work_date' => '2026-11-12',
+            'customer_name' => '起算前',
+            'customer_phone' => '0911000001',
+            'customer_source' => CustomerSource::FB_AD,
+            'cleaning_price' => 8000,
+        ]));
+        $beforeStart->forceFill(['created_at' => '2026-11-09 18:00:00'])->save();
+
+        $onStart = DailySchedule::query()->create($this->scheduleAttributes([
+            'user_id' => $this->employee->id,
+            'work_date' => '2026-11-12',
+            'customer_name' => '起算當天',
+            'customer_phone' => '0911000002',
+            'customer_source' => CustomerSource::FB_AD,
+            'cleaning_price' => 3000,
+        ]));
+        $onStart->forceFill(['created_at' => '2026-11-10 09:30:00'])->save();
+
+        $later = DailySchedule::query()->create($this->scheduleAttributes([
+            'user_id' => $this->employee->id,
+            'work_date' => '2026-11-20',
+            'customer_name' => '下一週',
+            'customer_phone' => '0911000003',
+            'customer_source' => CustomerSource::FB_AD,
+            'cleaning_price' => 2000,
+        ]));
+        $later->forceFill(['created_at' => '2026-11-16 10:00:00'])->save();
+
+        $this->getJson('/api/admin/ad-revenue-report?year_month=2026-11')
+            ->assertOk()
+            ->assertJsonPath('data.formal_settlement.active', false)
+            ->assertJsonPath('data.monthly.deal_amount', 13000);
+
+        $this->postJson('/api/admin/ad-revenue-report/start-settlement', [
+            'year_month' => '2026-11',
+            'started_on' => '2026-11-10',
+        ])->assertOk()
+            ->assertJsonPath('data.formal_settlement.active', true)
+            ->assertJsonPath('data.formal_settlement.started_on', '2026-11-10')
+            ->assertJsonPath('data.monthly.deal_amount', 13000);
+
+        $response = $this->getJson('/api/admin/ad-revenue-report?year_month=2026-11')->assertOk();
+        $weeks = collect($response->json('data.formal_settlement.weeks'));
+
+        $this->assertNull($weeks->firstWhere('label', '1101-1107'));
+        $opening = $weeks->firstWhere('label', '1108-1114');
+        $this->assertSame(1, $opening['orders_received']);
+        $this->assertSame(3000, $opening['deal_amount']);
+        $this->assertSame(150, $opening['vendor_fee_amount']);
+        $this->assertSame(2000, $weeks->firstWhere('label', '1115-1121')['deal_amount']);
+        $this->assertSame(100, $weeks->firstWhere('label', '1115-1121')['vendor_fee_amount']);
+        $this->assertSame(250, $response->json('data.formal_settlement.monthly.vendor_fee_amount'));
+        $this->assertSame(250, $response->json('data.formal_settlement.since_start.vendor_fee_amount'));
+
+        $this->postJson('/api/admin/ad-revenue-report/start-settlement', [
+            'year_month' => '2026-11',
+            'started_on' => '2026-11-18',
+        ])->assertOk()
+            ->assertJsonPath('data.formal_settlement.started_on', '2026-11-18');
+
+        $restarted = $this->getJson('/api/admin/ad-revenue-report?year_month=2026-11')->assertOk();
+        $restartedWeeks = collect($restarted->json('data.formal_settlement.weeks'));
+        $this->assertNull($restartedWeeks->firstWhere('label', '1108-1114'));
+        $this->assertSame(0, $restartedWeeks->firstWhere('label', '1115-1121')['deal_amount']);
+        $this->assertSame(0, $restarted->json('data.formal_settlement.since_start.vendor_fee_amount'));
+
+        Carbon::setTestNow();
+    }
+
+    public function test_formal_settlement_includes_partial_week_that_starts_last_month(): void
+    {
+        Carbon::setTestNow(Carbon::create(2026, 12, 2, 11, 0, 0, 'Asia/Taipei'));
+        Sanctum::actingAs($this->admin);
+
+        $this->postJson('/api/admin/ad-revenue-report/start-settlement', [
+            'year_month' => '2026-12',
+            'started_on' => '2026-12-02',
+        ])->assertOk()
+            ->assertJsonPath('data.formal_settlement.started_on', '2026-12-02');
+
+        $opening = DailySchedule::query()->create($this->scheduleAttributes([
+            'user_id' => $this->employee->id,
+            'work_date' => '2026-12-04',
+            'customer_name' => '跨月週',
+            'customer_phone' => '0912000001',
+            'customer_source' => CustomerSource::FB_AD,
+            'cleaning_price' => 4000,
+        ]));
+        $opening->forceFill(['created_at' => '2026-12-03 08:00:00'])->save();
+
+        $next = DailySchedule::query()->create($this->scheduleAttributes([
+            'user_id' => $this->employee->id,
+            'work_date' => '2026-12-08',
+            'customer_name' => '完整週',
+            'customer_phone' => '0912000002',
+            'customer_source' => CustomerSource::FB_AD,
+            'cleaning_price' => 1000,
+        ]));
+        $next->forceFill(['created_at' => '2026-12-07 08:00:00'])->save();
+
+        $before = DailySchedule::query()->create($this->scheduleAttributes([
+            'user_id' => $this->employee->id,
+            'work_date' => '2026-12-01',
+            'customer_name' => '起算前跨月',
+            'customer_phone' => '0912000003',
+            'customer_source' => CustomerSource::FB_AD,
+            'cleaning_price' => 9000,
+        ]));
+        $before->forceFill(['created_at' => '2026-11-30 12:00:00'])->save();
+
+        $response = $this->getJson('/api/admin/ad-revenue-report?year_month=2026-12')->assertOk();
+        $weeks = collect($response->json('data.formal_settlement.weeks'));
+        $this->assertSame(4000, $weeks->firstWhere('label', '1129-1205')['deal_amount']);
+        $this->assertSame(200, $weeks->firstWhere('label', '1129-1205')['vendor_fee_amount']);
+        $this->assertSame(1000, $weeks->firstWhere('label', '1206-1212')['deal_amount']);
+        $this->assertSame(250, $response->json('data.formal_settlement.monthly.vendor_fee_amount'));
+
+        $this->getJson('/api/admin/ad-revenue-report?year_month=2026-11')
+            ->assertOk()
+            ->assertJsonPath('data.formal_settlement.weeks', []);
+
+        Carbon::setTestNow();
+    }
+
+    public function test_non_admin_cannot_start_formal_ad_settlement(): void
+    {
+        Sanctum::actingAs($this->employee);
+
+        $this->postJson('/api/admin/ad-revenue-report/start-settlement')
+            ->assertForbidden();
+    }
 }
