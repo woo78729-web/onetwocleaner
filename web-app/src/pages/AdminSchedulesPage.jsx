@@ -36,6 +36,7 @@ import {
   buildScheduleTimePatch,
   calendarInteractionToScheduleUpdate,
   canDragScheduleEvent,
+  isProjectCalendarSchedule,
   canEditSchedule,
   canDeleteSchedule,
   canMutateScheduleWorkDate,
@@ -731,8 +732,15 @@ export default function AdminSchedulesPage() {
   }, [isMobile, userRole]);
 
   const handleSelectCalendarEvent = useCallback((event) => {
-    openSnapshot(event?.resource);
-  }, [openSnapshot]);
+    const schedule = event?.resource;
+
+    if (isProjectCalendarSchedule(schedule)) {
+      navigate(`/admin/projects?open=${schedule.cleaning_project_id}`);
+      return;
+    }
+
+    openSnapshot(schedule);
+  }, [navigate, openSnapshot]);
 
   const handleDrillDown = useCallback((date) => {
     navigate(`/admin/schedules/day/${formatDateOnly(date)}`);
