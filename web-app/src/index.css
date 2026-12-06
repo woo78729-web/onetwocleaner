@@ -2901,6 +2901,30 @@ select option {
   margin-bottom: 10px;
 }
 
+.customer-history__table {
+  overflow-x: auto;
+}
+
+.customer-history .data-table {
+  min-width: 560px;
+}
+
+.customer-history .data-table th,
+.customer-history .data-table td {
+  white-space: nowrap;
+}
+
+.customer-history .data-table td:nth-child(4) {
+  white-space: normal;
+  min-width: 180px;
+  max-width: 280px;
+  word-break: break-word;
+}
+
+.customer-history .pagination-bar {
+  margin-top: 10px;
+}
+
 @media (max-width: 768px) {
   .performance-tabs .btn {
     flex: 1 1 calc(50% - 4px);

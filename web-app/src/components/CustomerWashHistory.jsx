@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { api } from '../api/client';
+import { Pagination } from './Pagination';
 import { useAuth } from '../context/AuthContext';
 import { canManageSchedulePricing } from '../utils/permissions';
 import { formatDateOnly, formatTimeValue } from '../utils/scheduleCalendar';
@@ -8,12 +9,19 @@ function normalizePhone(value) {
   return String(value || '').replace(/\s+/g, '');
 }
 
+const HISTORY_PAGE_SIZE = 3;
+
 export function CustomerWashHistory({ phone, onApply }) {
   const { user } = useAuth();
   const showPricing = canManageSchedulePricing(user);
   const [history, setHistory] = useState(null);
   const [loading, setLoading] = useState(false);
+  const [page, setPage] = useState(1);
   const normalizedPhone = useMemo(() => normalizePhone(phone), [phone]);
+
+  useEffect(() => {
+    setPage(1);
+  }, [normalizedPhone]);
 
   useEffect(() => {
     if (normalizedPhone.length < 8) {
@@ -49,6 +57,12 @@ export function CustomerWashHistory({ phone, onApply }) {
   }, [normalizedPhone]);
 
   const schedules = history?.schedules || [];
+  const lastPage = Math.max(1, Math.ceil(schedules.length / HISTORY_PAGE_SIZE));
+  const currentPage = Math.min(page, lastPage);
+  const visibleSchedules = schedules.slice(
+    (currentPage - 1) * HISTORY_PAGE_SIZE,
+    currentPage * HISTORY_PAGE_SIZE,
+  );
 
   if (normalizedPhone.length < 8) {
     return null;
@@ -66,9 +80,9 @@ export function CustomerWashHistory({ phone, onApply }) {
     <section className="customer-history">
       <div className="customer-history__header">
         <strong>此客戶曾清洗 {schedules.length} 次</strong>
-        <span className="hint">以下為歷史紀錄，方便確認是否回訪客戶</span>
+        <span className="hint">先顯示最近 3 筆，其餘可換頁查看</span>
       </div>
-      <div className="table-wrap">
+      <div className="table-wrap customer-history__table">
         <table className="data-table">
           <thead>
             <tr>
@@ -81,7 +95,7 @@ export function CustomerWashHistory({ phone, onApply }) {
             </tr>
           </thead>
           <tbody>
-            {schedules.slice(0, 8).map((schedule) => (
+            {visibleSchedules.map((schedule) => (
               <tr key={schedule.id}>
                 <td>{formatDateOnly(schedule.work_date)}</td>
                 <td>{formatTimeValue(schedule.start_time)}</td>
@@ -100,6 +114,16 @@ export function CustomerWashHistory({ phone, onApply }) {
           </tbody>
         </table>
       </div>
+      {lastPage > 1 && (
+        <Pagination
+          pagination={{
+            current_page: currentPage,
+            last_page: lastPage,
+            total: schedules.length,
+          }}
+          onPageChange={setPage}
+        />
+      )}
     </section>
   );
 }
