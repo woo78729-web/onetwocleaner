@@ -446,6 +446,15 @@ class MaintenanceRecordController extends Controller
         );
     }
 
+    public function removeScheduleMailTracking(DailySchedule $schedule): JsonResponse
+    {
+        MailTrackingSupport::detachMailFromOrder($schedule);
+
+        return $this->success([
+            'schedule_id' => $schedule->id,
+        ], '已取消郵寄，訂單仍保留');
+    }
+
     public function updateReportMailTracking(Request $request, DailyReport $report): JsonResponse
     {
         if (! $report->needs_invoice_and_mail && ! $report->needs_receipt_and_mail) {

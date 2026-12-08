@@ -64,6 +64,7 @@ Route::middleware(['auth:sanctum', 'role:admin|customer_service'])->prefix('admi
     Route::delete('/schedules/{schedule}', [AdminScheduleController::class, 'destroy']);
     Route::patch('/schedules/{schedule}/mail-sent', [MaintenanceRecordController::class, 'markScheduleMailSent']);
     Route::patch('/schedules/{schedule}/mail-tracking', [MaintenanceRecordController::class, 'updateScheduleMailTracking']);
+    Route::delete('/schedules/{schedule}/mail-tracking', [MaintenanceRecordController::class, 'removeScheduleMailTracking']);
     Route::post('/maintenance-records', [MaintenanceRecordController::class, 'store']);
     Route::patch('/maintenance-records/{maintenanceRecord}', [MaintenanceRecordController::class, 'update']);
     Route::post('/maintenance-records/{maintenanceRecord}/photos', [MaintenanceRecordController::class, 'uploadPhoto']);

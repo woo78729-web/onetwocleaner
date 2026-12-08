@@ -516,7 +516,7 @@ function MailTrackingTable({
         <thead>
           <tr>
             {selectable && <th aria-label="選取" />}
-            {onDelete && <th>刪除</th>}
+            {onDelete && <th>郵寄</th>}
             <th aria-label="來源" />
             <th>日期</th>
             <th>Line／FB ID</th>
@@ -554,7 +554,7 @@ function MailTrackingTable({
                     className="btn btn-secondary btn-sm mail-tracking-delete-btn"
                     onClick={() => onDelete(row)}
                   >
-                    刪除
+                    取消郵寄
                   </button>
                 </td>
               )}
@@ -928,8 +928,8 @@ export default function MailTrackingPage() {
 
     const mergedCount = row.members?.length || 1;
     const confirmMessage = mergedCount > 1
-      ? `確定刪除這 ${mergedCount} 筆合併工單？相關回報、郵資、匯款紀錄將一併刪除。`
-      : '確定刪除此工單？相關回報、郵資、匯款紀錄將一併刪除。';
+      ? `確定取消這 ${mergedCount} 筆的郵寄？訂單會留在班表，只從郵寄清單拿掉。`
+      : '確定取消郵寄？訂單會留在班表，只從郵寄清單拿掉。';
 
     if (!window.confirm(confirmMessage)) {
       return;
@@ -940,10 +940,10 @@ export default function MailTrackingPage() {
 
     try {
       for (const scheduleId of scheduleIds) {
-        await api.deleteSchedule(scheduleId);
+        await api.removeScheduleMailTracking(scheduleId);
       }
 
-      setMessage('工單與相關資料已刪除');
+      setMessage('已取消郵寄，訂單仍保留');
       await loadTracking(yearMonth);
 
       if (historySearched) {

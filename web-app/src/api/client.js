@@ -613,6 +613,10 @@ class AcCleaningApi {
     return this.request('PATCH', `/admin/schedules/${scheduleId}/mail-tracking`, { body: payload });
   }
 
+  removeScheduleMailTracking(scheduleId) {
+    return this.request('DELETE', `/admin/schedules/${scheduleId}/mail-tracking`);
+  }
+
   updateReportMailTracking(reportId, payload) {
     return this.request('PATCH', `/admin/reports/${reportId}/mail-tracking`, { body: payload });
   }

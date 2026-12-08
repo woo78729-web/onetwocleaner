@@ -32,6 +32,72 @@ class MailTrackingApiTest extends TestCase
         ]);
     }
 
+    public function test_removing_mail_keeps_the_schedule_and_report(): void
+    {
+        Sanctum::actingAs($this->admin);
+
+        $employee = User::query()->create([
+            'account' => 'emp-mail-keep',
+            'password' => Hash::make('password123'),
+            'name' => '師傅保留',
+            'role' => 'employee',
+            'is_active' => true,
+            'rules_accepted_at' => now(),
+            'must_change_password' => false,
+        ]);
+
+        $schedule = DailySchedule::query()->create($this->scheduleAttributes([
+            'user_id' => $employee->id,
+            'work_date' => now()->toDateString(),
+            'customer_name' => '誤勾郵寄',
+            'needs_invoice' => true,
+            'needs_mail' => true,
+            'invoice_title' => '要留著的抬頭',
+            'invoice_tax_id' => '12345678',
+            'mail_recipient' => '誤勾郵寄',
+            'mail_phone' => '0912000000',
+            'mail_address' => '高雄市',
+        ]));
+
+        $report = DailyReport::query()->create([
+            'schedule_id' => $schedule->id,
+            'completed_units' => 1,
+            'collected_amount' => 11000,
+            'needs_invoice_and_mail' => true,
+            'needs_receipt_and_mail' => true,
+            'temporary_postage' => 28,
+            'invoice_sent' => false,
+        ]);
+
+        $this->getJson('/api/admin/mail-tracking')
+            ->assertOk()
+            ->assertJsonPath('data.pending.reports.0.daily_schedule.id', $schedule->id);
+
+        $this->deleteJson("/api/admin/schedules/{$schedule->id}/mail-tracking")
+            ->assertOk()
+            ->assertJsonPath('data.schedule_id', $schedule->id);
+
+        $this->assertNotNull(DailySchedule::query()->find($schedule->id));
+        $this->assertNotNull(DailyReport::query()->find($report->id));
+
+        $schedule->refresh();
+        $report->refresh();
+
+        $this->assertFalse($schedule->needs_mail);
+        $this->assertTrue($schedule->needs_invoice);
+        $this->assertSame('要留著的抬頭', $schedule->invoice_title);
+        $this->assertSame('12345678', $schedule->invoice_tax_id);
+        $this->assertNull($schedule->mail_recipient);
+        $this->assertFalse($report->needs_invoice_and_mail);
+        $this->assertFalse($report->needs_receipt_and_mail);
+        $this->assertSame(0, (int) $report->temporary_postage);
+
+        $this->getJson('/api/admin/mail-tracking')
+            ->assertOk()
+            ->assertJsonCount(0, 'data.pending.schedules')
+            ->assertJsonCount(0, 'data.pending.reports');
+    }
+
     public function test_admin_can_list_pending_mail_tracking_items(): void
     {
         Sanctum::actingAs($this->admin);
