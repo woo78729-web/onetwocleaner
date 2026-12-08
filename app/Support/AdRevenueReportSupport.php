@@ -178,22 +178,28 @@ class AdRevenueReportSupport
     }
 
     /**
-     * 起算日（含）之後的派單才進正式結算；每週成交總額各自 × 5% 後加總。
+     * 起算日（含）之後的派單才進正式結算。每個月結一次：該月成交總額 × 5%，只四捨五入一次。
+     * 起算當月從起算日算到月底，之後每個月整月各結一次。累計是各月廣告費相加。
      *
      * @return array<string, mixed>
      */
     public static function formalSettlement(?string $yearMonth = null): array
     {
         $startedOn = self::formalStartedOn();
+        $emptyMonth = [
+            'applies' => false,
+            'year_month' => null,
+            'period_start' => null,
+            'period_end' => null,
+            'orders_received' => 0,
+            'deal_amount' => 0,
+            'vendor_fee_amount' => 0,
+            'items' => [],
+        ];
         $empty = [
             'active' => false,
             'started_on' => null,
-            'weeks' => [],
-            'monthly' => [
-                'orders_received' => 0,
-                'deal_amount' => 0,
-                'vendor_fee_amount' => 0,
-            ],
+            'monthly' => $emptyMonth,
             'since_start' => [
                 'orders_received' => 0,
                 'deal_amount' => 0,
@@ -207,39 +213,32 @@ class AdRevenueReportSupport
 
         $month = self::resolveMonth($yearMonth);
         $schedules = self::fbAdSchedules($startedOn, null);
-        $monthSchedules = self::matchByCreatedAt($schedules, $month['month_start'], $month['month_end']);
-        $weeks = self::formalWeeks(
-            $monthSchedules,
+        $through = self::formalThrough($schedules);
+        $selected = self::formalMonthSlice(
+            $schedules,
             $startedOn,
             $month['month_start'],
-            $month['month_end'],
+            $through,
             true,
         );
-        $monthDeal = (int) $monthSchedules->sum(fn (DailySchedule $schedule) => (int) $schedule->cleaning_price);
 
-        $lastCreated = $schedules->max(fn (DailySchedule $schedule) => $schedule->created_at
-            ? Carbon::parse($schedule->created_at)->timezone(config('app.timezone'))
-            : null);
-        $through = Carbon::now(config('app.timezone'))->endOfDay();
-        if ($lastCreated instanceof Carbon && $lastCreated->gt($through)) {
-            $through = $lastCreated->copy()->endOfDay();
+        $sinceFee = 0;
+        $cursor = $startedOn->copy()->startOfMonth();
+        $lastMonth = $through->copy()->startOfMonth();
+        while ($cursor->lte($lastMonth)) {
+            $slice = self::formalMonthSlice($schedules, $startedOn, $cursor, $through, false);
+            $sinceFee += (int) ($slice['vendor_fee_amount'] ?? 0);
+            $cursor->addMonth();
         }
-
-        $sinceWeeks = self::formalWeeks($schedules, $startedOn, $startedOn, $through, false);
 
         return [
             'active' => true,
             'started_on' => $startedOn->toDateString(),
-            'weeks' => $weeks,
-            'monthly' => [
-                'orders_received' => count(self::buildGroupItems($monthSchedules)),
-                'deal_amount' => $monthDeal,
-                'vendor_fee_amount' => (int) collect($weeks)->sum('vendor_fee_amount'),
-            ],
+            'monthly' => $selected ?? $emptyMonth,
             'since_start' => [
                 'orders_received' => count(self::buildGroupItems($schedules)),
                 'deal_amount' => (int) $schedules->sum(fn (DailySchedule $schedule) => (int) $schedule->cleaning_price),
-                'vendor_fee_amount' => (int) collect($sinceWeeks)->sum('vendor_fee_amount'),
+                'vendor_fee_amount' => $sinceFee,
             ],
         ];
     }
@@ -281,86 +280,64 @@ class AdRevenueReportSupport
     }
 
     /**
-     * 週次涵蓋 [windowStart, windowEnd]，金額只算起算日之後、且落在該週與視窗交集的派單。
-     *
      * @param  Collection<int, DailySchedule>  $schedules
-     * @return list<array<string, mixed>>
      */
-    private static function formalWeeks(
-        Collection $schedules,
-        Carbon $startedOn,
-        Carbon $windowStart,
-        Carbon $windowEnd,
-        bool $withItems,
-    ): array {
-        if ($windowEnd->lt($startedOn)) {
-            return [];
+    private static function formalThrough(Collection $schedules): Carbon
+    {
+        $lastCreated = $schedules->max(fn (DailySchedule $schedule) => $schedule->created_at
+            ? Carbon::parse($schedule->created_at)->timezone(config('app.timezone'))
+            : null);
+        $through = Carbon::now(config('app.timezone'))->endOfDay();
+        if ($lastCreated instanceof Carbon && $lastCreated->gt($through)) {
+            $through = $lastCreated->copy()->endOfDay();
         }
 
-        $cursor = self::resolveWeek($windowStart->gt($startedOn) ? $windowStart->toDateString() : $startedOn->toDateString())['range_start']->copy();
-        $lastWeekStart = self::resolveWeek($windowEnd->toDateString())['range_start'];
-        $rows = [];
-
-        while ($cursor->lte($lastWeekStart)) {
-            $week = self::resolveWeek($cursor->toDateString());
-            $rangeStart = $week['range_start']->copy();
-            if ($rangeStart->lt($windowStart)) {
-                $rangeStart = $windowStart->copy();
-            }
-            if ($rangeStart->lt($startedOn)) {
-                $rangeStart = $startedOn->copy();
-            }
-
-            $rangeEnd = $week['range_end']->gt($windowEnd)
-                ? $windowEnd->copy()
-                : $week['range_end']->copy();
-
-            if ($rangeStart->lte($rangeEnd)) {
-                $matched = self::matchByCreatedAt($schedules, $rangeStart, $rangeEnd);
-                $dealAmount = (int) $matched->sum(fn (DailySchedule $schedule) => (int) $schedule->cleaning_price);
-                $items = $withItems ? self::buildGroupItems($matched) : [];
-
-                $rows[] = [
-                    'week_start' => $week['week_start'],
-                    'week_end' => $week['week_end'],
-                    'label' => $week['label'],
-                    'orders_received' => $withItems ? count($items) : 0,
-                    'deal_amount' => $dealAmount,
-                    'vendor_fee_amount' => self::slicedVendorFee($schedules, $rangeStart, $rangeEnd),
-                    'items' => $items,
-                ];
-            }
-
-            $cursor->addWeek();
-        }
-
-        return $rows;
+        return $through;
     }
 
     /**
-     * 跨月的同一週先依月份切開再各自四捨五入，本月加總才會等於起算日後的累計。
+     * 一個日曆月結一次。起算日若落在月中，該月只算起算日之後。整月在起算日之前則不結。
      *
      * @param  Collection<int, DailySchedule>  $schedules
+     * @return array<string, mixed>|null
      */
-    private static function slicedVendorFee(Collection $schedules, Carbon $rangeStart, Carbon $rangeEnd): int
-    {
-        if ($rangeStart->gt($rangeEnd)) {
-            return 0;
+    private static function formalMonthSlice(
+        Collection $schedules,
+        Carbon $startedOn,
+        Carbon $monthStart,
+        Carbon $through,
+        bool $withItems,
+    ): ?array {
+        $rangeStart = $monthStart->copy()->startOfMonth()->startOfDay();
+        $monthEnd = $monthStart->copy()->endOfMonth()->endOfDay();
+        if ($monthEnd->lt($startedOn)) {
+            return null;
+        }
+        if ($rangeStart->lt($startedOn)) {
+            $rangeStart = $startedOn->copy();
         }
 
-        if ($rangeStart->format('Y-m') === $rangeEnd->format('Y-m')) {
-            $matched = self::matchByCreatedAt($schedules, $rangeStart, $rangeEnd);
-
-            return self::vendorFeeAmount(
-                (int) $matched->sum(fn (DailySchedule $schedule) => (int) $schedule->cleaning_price)
-            );
+        $orderEnd = $monthEnd->copy();
+        if ($orderEnd->gt($through)) {
+            $orderEnd = $through->copy();
         }
 
-        $monthEnd = $rangeStart->copy()->endOfMonth()->endOfDay();
-        $nextStart = $monthEnd->copy()->addDay()->startOfDay();
+        $matched = $rangeStart->gt($orderEnd)
+            ? collect()
+            : self::matchByCreatedAt($schedules, $rangeStart, $orderEnd);
+        $items = self::buildGroupItems($matched);
+        $dealAmount = (int) $matched->sum(fn (DailySchedule $schedule) => (int) $schedule->cleaning_price);
 
-        return self::slicedVendorFee($schedules, $rangeStart, $monthEnd)
-            + self::slicedVendorFee($schedules, $nextStart, $rangeEnd);
+        return [
+            'applies' => true,
+            'year_month' => $monthStart->copy()->startOfMonth()->format('Y-m'),
+            'period_start' => $rangeStart->toDateString(),
+            'period_end' => $monthEnd->toDateString(),
+            'orders_received' => count($items),
+            'deal_amount' => $dealAmount,
+            'vendor_fee_amount' => self::vendorFeeAmount($dealAmount),
+            'items' => $withItems ? $items : [],
+        ];
     }
 
     /**

@@ -159,10 +159,9 @@ export default function AdminAdRevenueReportPage() {
     active: false,
     started_on: null,
     weeks: [],
-    monthly: { orders_received: 0, deal_amount: 0, vendor_fee_amount: 0 },
+    monthly: { applies: false, orders_received: 0, deal_amount: 0, vendor_fee_amount: 0, items: [] },
     since_start: { orders_received: 0, deal_amount: 0, vendor_fee_amount: 0 },
   };
-  const formalWeeks = formal.weeks || [];
   const formalMonthly = formal.monthly || {};
   const formalSinceStart = formal.since_start || {};
   const sameStartDate = formal.active && startDate === formal.started_on;
@@ -229,15 +228,15 @@ export default function AdminAdRevenueReportPage() {
       [],
       ...(formal.active ? [
         ['正式結算起算日', formal.started_on],
-        ['本月正式結算週次', '已收單(組)', '成交總額', `本週廣告費(${feePercent}%)`],
-        ...formalWeeks.map((week) => [
-          week.label,
-          week.orders_received,
-          week.deal_amount,
-          week.vendor_fee_amount,
-        ]),
-        ['本月正式結算合計', formalMonthly.orders_received, formalMonthly.deal_amount, formalMonthly.vendor_fee_amount],
-        ['起算後累計', formalSinceStart.orders_received, formalSinceStart.deal_amount, formalSinceStart.vendor_fee_amount],
+        ['結算月份', '區間', '已收單(組)', '成交總額', `本月廣告費(${feePercent}%)`],
+        ...(formalMonthly.applies ? [[
+          formalMonthly.year_month,
+          `${formalMonthly.period_start}～${formalMonthly.period_end}`,
+          formalMonthly.orders_received,
+          formalMonthly.deal_amount,
+          formalMonthly.vendor_fee_amount,
+        ]] : []),
+        ['起算後累計', '', formalSinceStart.orders_received, formalSinceStart.deal_amount, formalSinceStart.vendor_fee_amount],
         [],
       ] : []),
       ['組別', '姓名', '電話', '進單時間', '施工日', '班表', '金額', '週次'],
@@ -267,7 +266,7 @@ export default function AdminAdRevenueReportPage() {
           <div>
             <h2 className="card-title">廣告收益回報</h2>
             <p className="hint">
-              只顯示所選月份的 FB廣告週次；已收單依同名同電話併成一組，點數字可查看進單日與班表明細，歸週只看進單時間（改施工日不影響），月成交總額 × {feePercent}%＝廠商廣告費。正式結算等對方通知日期後再填，從那天起一周一周算。
+              只顯示所選月份的 FB廣告週次；已收單依同名同電話併成一組，點數字可查看進單日與班表明細，歸週只看進單時間（改施工日不影響），月成交總額 × {feePercent}%＝廠商廣告費。正式結算從起算日起，每個月結一次。
             </p>
           </div>
           <div className="toolbar" style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
@@ -310,8 +309,8 @@ export default function AdminAdRevenueReportPage() {
             <h2 className="card-title">正式結算</h2>
             <p className="hint">
               {formal.active
-                ? `起算日 ${formal.started_on}。只算這天之後建立的 FB廣告派單，一周一周（週日～週六）各自 × ${feePercent}% 再加總。起算日之前的單不重算。上面的月結仍是整月成效，含起算日前的單。`
-                : '預繳對方說還沒跑完，跑完會再通知日期。日期確定前先不要按。等他說了哪一天，選那天再開始；那天（含）之後的 FB廣告派單才一周一周結算，之前仍算預繳。'}
+                ? `起算日 ${formal.started_on}。只算這天之後建立的 FB廣告派單，每個月結一次：該月成交總額 × ${feePercent}%。起算當月從起算日算到月底，之後每個月整月各結一次。起算日之前的單不重算。上面的月結仍是整月成效，含起算日前的單。`
+                : '預繳對方說還沒跑完，跑完會再通知日期。日期確定前先不要按。等他說了哪一天，選那天再開始；那天（含）之後的 FB廣告派單才按月結算，之前仍算預繳。'}
             </p>
           </div>
           {canStartSettlement && (
@@ -362,35 +361,38 @@ export default function AdminAdRevenueReportPage() {
               <table className="data-table">
                 <thead>
                   <tr>
-                    <th>日期(周)</th>
+                    <th>結算月份</th>
                     <th>已收單(組)</th>
                     <th>成交總額</th>
-                    <th>本週廣告費</th>
+                    <th>本月廣告費</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {formalWeeks.length === 0 ? (
+                  {!formalMonthly.applies ? (
                     <tr>
-                      <td colSpan={4}>這個月在起算日之前，沒有要結的週次。</td>
+                      <td colSpan={4}>這個月在起算日之前，沒有要結的帳。</td>
                     </tr>
-                  ) : formalWeeks.map((week) => (
-                    <tr key={week.week_start}>
-                      <td className="num">{week.label}</td>
+                  ) : (
+                    <tr>
                       <td className="num">
-                        {Number(week.orders_received) > 0 ? (
+                        {formalMonthly.year_month}
+                        {formalMonthly.period_start ? `（${formalMonthly.period_start}～${formalMonthly.period_end}）` : ''}
+                      </td>
+                      <td className="num">
+                        {Number(formalMonthly.orders_received) > 0 ? (
                           <button
                             type="button"
                             className="ad-revenue-count-btn"
-                            onClick={() => openDetail(`${week.label} 正式結算明細`, week.items || [])}
+                            onClick={() => openDetail(`${formalMonthly.year_month} 正式結算明細`, formalMonthly.items || [])}
                           >
-                            {week.orders_received}
+                            {formalMonthly.orders_received}
                           </button>
-                        ) : week.orders_received}
+                        ) : formalMonthly.orders_received}
                       </td>
-                      <td className="num">{formatMoney(week.deal_amount)}</td>
-                      <td className="num">{formatMoney(week.vendor_fee_amount)}</td>
+                      <td className="num">{formatMoney(formalMonthly.deal_amount)}</td>
+                      <td className="num">{formatMoney(formalMonthly.vendor_fee_amount)}</td>
                     </tr>
-                  ))}
+                  )}
                 </tbody>
               </table>
             </div>
