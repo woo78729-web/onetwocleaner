@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Api;
 
+use App\Models\AdSettlementSetting;
 use App\Models\DailySchedule;
 use App\Models\User;
 use App\Support\CustomerSource;
@@ -242,6 +243,7 @@ class AdRevenueReportApiTest extends TestCase
     {
         Carbon::setTestNow(Carbon::create(2026, 11, 10, 15, 0, 0, 'Asia/Taipei'));
         Sanctum::actingAs($this->admin);
+        AdSettlementSetting::query()->delete();
 
         $beforeStart = DailySchedule::query()->create($this->scheduleAttributes([
             'user_id' => $this->employee->id,
