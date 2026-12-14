@@ -5002,6 +5002,10 @@
   box-shadow: inset 0 0 0 2px rgba(255, 255, 255, 0.72);
 }
 
+.leave-month-calendar__legend-dot.is-scheduled {
+  background: #b0b8c4;
+}
+
 .leave-month-calendar__legend-dot.is-weekly {
   box-shadow: inset 0 0 0 2px rgba(8, 8, 10, 0.85);
 }
@@ -5058,6 +5062,19 @@
 
 .leave-month-calendar__day.is-today {
   border-color: rgba(0, 123, 255, 0.65);
+}
+
+.leave-month-calendar__day.is-scheduled {
+  background: #e4e8ee;
+  border-color: #c5ccd6;
+  color: #8a93a0;
+  opacity: 1;
+  cursor: not-allowed;
+}
+
+.leave-month-calendar__day.is-scheduled.is-outside {
+  background: #edf0f4;
+  color: #a3aab4;
 }
 
 .leave-month-calendar__day.is-leave,
