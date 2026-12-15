@@ -302,8 +302,9 @@ class AdRevenueReportApiTest extends TestCase
         $this->assertSame(250, $response->json('data.formal_settlement.since_start.vendor_fee_amount'));
 
         $weeks = collect($response->json('data.weeks'));
-        $this->assertSame(0, $weeks->firstWhere('label', '1101-1107')['deal_amount']);
-        $this->assertSame(3000, $weeks->firstWhere('label', '1108-1114')['deal_amount']);
+        $this->assertNull($weeks->firstWhere('label', '1101-1107'));
+        $this->assertNull($weeks->firstWhere('label', '1108-1114'));
+        $this->assertSame(3000, $weeks->firstWhere('label', '1110-1114')['deal_amount']);
         $this->assertSame(2000, $weeks->firstWhere('label', '1115-1121')['deal_amount']);
 
         $this->postJson('/api/admin/ad-revenue-report/start-settlement', [

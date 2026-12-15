@@ -137,15 +137,18 @@ class AdRevenueReportSupport
                 $rangeStart = $countStart->copy();
             }
 
-            $matched = $rangeStart->gt($rangeEnd)
-                ? collect()
-                : self::matchByCreatedAt($schedules, $rangeStart, $rangeEnd);
+            if ($rangeStart->gt($rangeEnd)) {
+                $cursor->addWeek();
+                continue;
+            }
+
+            $matched = self::matchByCreatedAt($schedules, $rangeStart, $rangeEnd);
             $items = self::buildGroupItems($matched);
 
             $rows[] = [
-                'week_start' => $week['week_start'],
-                'week_end' => $week['week_end'],
-                'label' => $week['label'],
+                'week_start' => $rangeStart->toDateString(),
+                'week_end' => $rangeEnd->toDateString(),
+                'label' => self::weekLabel($rangeStart, $rangeEnd),
                 'orders_received' => count($items),
                 'deal_amount' => (int) $matched->sum(fn (DailySchedule $schedule) => (int) $schedule->cleaning_price),
                 'items' => $items,

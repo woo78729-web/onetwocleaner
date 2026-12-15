@@ -440,7 +440,7 @@ export default function AdminAdRevenueReportPage() {
       <section className="card table-card">
         <div className="card-header" style={{ padding: '16px 16px 0' }}>
           <h2 className="card-title">成效指標追蹤</h2>
-          <p className="hint">只列當月週次（週日～週六）；點「已收單(組)」可看每一組／每一筆。</p>
+          <p className="hint">週次以週日～週六為一週；起算日若落在週中，第一週從起算日當天開始。點「已收單(組)」可看每一組／每一筆。</p>
         </div>
         <div className="table-wrap">
           {loading ? (
