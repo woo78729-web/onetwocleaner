@@ -94,23 +94,26 @@ class AdRevenueReportSupport
     public static function build(?string $yearMonth = null): array
     {
         $month = self::resolveMonth($yearMonth);
+        $countStart = self::monthCountStart($month['month_start'], $month['month_end']);
 
         /** @var Collection<int, DailySchedule> $schedules */
-        $schedules = DailySchedule::query()
-            ->where('customer_source', CustomerSource::FB_AD)
-            ->select([
-                'id',
-                'created_at',
-                'work_date',
-                'cleaning_price',
-                'customer_name',
-                'customer_phone',
-                'fb_display_name',
-            ])
-            ->where('created_at', '>=', $month['month_start'])
-            ->where('created_at', '<=', $month['month_end'])
-            ->orderBy('created_at')
-            ->get();
+        $schedules = $countStart === null
+            ? collect()
+            : DailySchedule::query()
+                ->where('customer_source', CustomerSource::FB_AD)
+                ->select([
+                    'id',
+                    'created_at',
+                    'work_date',
+                    'cleaning_price',
+                    'customer_name',
+                    'customer_phone',
+                    'fb_display_name',
+                ])
+                ->where('created_at', '>=', $countStart)
+                ->where('created_at', '<=', $month['month_end'])
+                ->orderBy('created_at')
+                ->get();
 
         $rows = [];
         $cursor = self::resolveWeek($month['month_start']->toDateString())['range_start']->copy();
@@ -130,7 +133,13 @@ class AdRevenueReportSupport
                 ? $month['month_end']->copy()
                 : $week['range_end']->copy();
 
-            $matched = self::matchByCreatedAt($schedules, $rangeStart, $rangeEnd);
+            if ($countStart !== null && $rangeStart->lt($countStart)) {
+                $rangeStart = $countStart->copy();
+            }
+
+            $matched = $rangeStart->gt($rangeEnd)
+                ? collect()
+                : self::matchByCreatedAt($schedules, $rangeStart, $rangeEnd);
             $items = self::buildGroupItems($matched);
 
             $rows[] = [
@@ -241,6 +250,28 @@ class AdRevenueReportSupport
                 'vendor_fee_amount' => $sinceFee,
             ],
         ];
+    }
+
+    /**
+     * 已設定起算日時，這個月只從起算日（含）算到月底。整月都在起算日之前則不算。
+     */
+    private static function monthCountStart(Carbon $monthStart, Carbon $monthEnd): ?Carbon
+    {
+        $startedOn = self::formalStartedOn();
+
+        if (! $startedOn) {
+            return $monthStart->copy();
+        }
+
+        if ($startedOn->gt($monthEnd)) {
+            return null;
+        }
+
+        if ($startedOn->gt($monthStart)) {
+            return $startedOn->copy()->startOfDay();
+        }
+
+        return $monthStart->copy();
     }
 
     private static function formalStartedOn(): ?Carbon

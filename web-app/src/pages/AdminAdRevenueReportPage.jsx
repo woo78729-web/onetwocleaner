@@ -173,7 +173,7 @@ export default function AdminAdRevenueReportPage() {
 
     if (formal.active && startDate !== formal.started_on) {
       const confirmed = window.confirm(
-        `改成 ${startDate} 後，正式結算只算這天之後的派單。${formal.started_on} 若被排除，那些單會回到預繳。確定嗎？`,
+        `改成 ${startDate} 後，月結和週次都從這天開始算。${formal.started_on} 以前的單不再計入。確定嗎？`,
       );
       if (!confirmed) {
         return;
@@ -266,7 +266,7 @@ export default function AdminAdRevenueReportPage() {
           <div>
             <h2 className="card-title">廣告收益回報</h2>
             <p className="hint">
-              只顯示所選月份的 FB廣告週次；已收單依同名同電話併成一組，點數字可查看進單日與班表明細，歸週只看進單時間（改施工日不影響），月成交總額 × {feePercent}%＝廠商廣告費。正式結算從起算日起，每個月結一次。
+              只顯示所選月份的 FB廣告週次；已收單依同名同電話併成一組，點數字可查看進單日與班表明細，歸週只看進單時間（改施工日不影響），月成交總額 × {feePercent}%＝廠商廣告費。調好起算日後，月結和各週都從那天開始算。
             </p>
           </div>
           <div className="toolbar" style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
@@ -309,7 +309,7 @@ export default function AdminAdRevenueReportPage() {
             <h2 className="card-title">正式結算</h2>
             <p className="hint">
               {formal.active
-                ? `起算日 ${formal.started_on}。只算這天之後建立的 FB廣告派單，每個月結一次：該月成交總額 × ${feePercent}%。起算當月從起算日算到月底，之後每個月整月各結一次。起算日之前的單不重算。上面的月結仍是整月成效，含起算日前的單。`
+                ? `起算日 ${formal.started_on}。月結廣告費和成效週次都從這天開始算，之前的單不計入。起算當月從這天算到月底，之後每個月整月各結一次，該月成交總額 × ${feePercent}%。`
                 : '預繳對方說還沒跑完，跑完會再通知日期。日期確定前先不要按。等他說了哪一天，選那天再開始；那天（含）之後的 FB廣告派單才按月結算，之前仍算預繳。'}
             </p>
           </div>
