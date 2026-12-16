@@ -45,6 +45,78 @@ class AdRevenueReportSupport
     }
 
     /**
+     * @return array{week_start: string, week_end: string, range_start: Carbon, range_end: Carbon, label: string}
+     */
+    private static function sevenDayPeriod(Carbon $start): array
+    {
+        $rangeStart = $start->copy()->startOfDay();
+        $rangeEnd = $rangeStart->copy()->addDays(6)->endOfDay();
+
+        return [
+            'week_start' => $rangeStart->toDateString(),
+            'week_end' => $rangeEnd->toDateString(),
+            'range_start' => $rangeStart,
+            'range_end' => $rangeEnd,
+            'label' => self::weekLabel($rangeStart, $rangeEnd),
+        ];
+    }
+
+    private static function firstSevenDayCursor(Carbon $anchor, Carbon $rangeStart, Carbon $rangeEnd): ?Carbon
+    {
+        $cursor = $anchor->copy()->startOfDay();
+        $from = $rangeStart->copy()->startOfDay();
+
+        if ($cursor->gt($rangeEnd)) {
+            return null;
+        }
+
+        if ($cursor->lt($from)) {
+            $elapsed = intdiv($from->getTimestamp() - $cursor->getTimestamp(), 86400);
+            $cursor->addDays(intdiv($elapsed, 7) * 7);
+
+            if ($cursor->copy()->addDays(6)->endOfDay()->lt($from)) {
+                $cursor->addDays(7);
+            }
+        }
+
+        return $cursor->lte($rangeEnd) ? $cursor : null;
+    }
+
+    /**
+     * @param  Collection<int, DailySchedule>  $schedules
+     * @return array<string, mixed>
+     */
+    private static function periodSlice(
+        Collection $schedules,
+        Carbon $rangeStart,
+        Carbon $rangeEnd,
+        Carbon $through,
+        bool $withItems,
+    ): array {
+        $orderEnd = $rangeEnd->copy();
+        if ($orderEnd->gt($through)) {
+            $orderEnd = $through->copy();
+        }
+
+        $matched = $rangeStart->gt($orderEnd)
+            ? collect()
+            : self::matchByCreatedAt($schedules, $rangeStart, $orderEnd);
+        $items = self::buildGroupItems($matched);
+        $dealAmount = (int) $matched->sum(fn (DailySchedule $schedule) => (int) $schedule->cleaning_price);
+
+        return [
+            'applies' => true,
+            'year_month' => $rangeStart->format('Y-m'),
+            'period_start' => $rangeStart->toDateString(),
+            'period_end' => $rangeEnd->copy()->startOfDay()->toDateString(),
+            'orders_received' => count($items),
+            'deal_amount' => $dealAmount,
+            'vendor_fee_amount' => self::vendorFeeAmount($dealAmount),
+            'items' => $withItems ? $items : [],
+        ];
+    }
+
+    /**
      * @return array{year_month: string, month_start: Carbon, month_end: Carbon}
      */
     public static function resolveMonth(?string $yearMonth = null): array
@@ -116,15 +188,23 @@ class AdRevenueReportSupport
                 ->get();
 
         $rows = [];
-        $cursor = self::resolveWeek($month['month_start']->toDateString())['range_start']->copy();
+        $startedOn = self::formalStartedOn();
+        $cursor = null;
+        if ($startedOn && $countStart) {
+            $cursor = self::firstSevenDayCursor($startedOn, $countStart, $month['month_end']);
+        } elseif (! $startedOn) {
+            $cursor = self::resolveWeek($month['month_start']->toDateString())['range_start']->copy();
+        }
 
-        // 若月初不是週日，從「該月第一個週日」開始列週
-        if ($cursor->format('Y-m') !== $month['year_month']) {
+        // 未設定起算日時，若月初不是週日，從「該月第一個週日」開始列週
+        if (! $startedOn && $cursor && $cursor->format('Y-m') !== $month['year_month']) {
             $cursor->addWeek();
         }
 
-        while ($cursor->format('Y-m') === $month['year_month']) {
-            $week = self::resolveWeek($cursor->toDateString());
+        while ($cursor && ($startedOn ? $cursor->lte($month['month_end']) : $cursor->format('Y-m') === $month['year_month'])) {
+            $week = $startedOn
+                ? self::sevenDayPeriod($cursor)
+                : self::resolveWeek($cursor->toDateString());
             // 當月金額：只計打單時間落在「該週 ∩ 該月」內
             $rangeStart = $week['range_start']->lt($month['month_start'])
                 ? $month['month_start']->copy()
@@ -138,7 +218,7 @@ class AdRevenueReportSupport
             }
 
             if ($rangeStart->gt($rangeEnd)) {
-                $cursor->addWeek();
+                $startedOn ? $cursor->addDays(7) : $cursor->addWeek();
                 continue;
             }
 
@@ -154,7 +234,7 @@ class AdRevenueReportSupport
                 'items' => $items,
             ];
 
-            $cursor->addWeek();
+            $startedOn ? $cursor->addDays(7) : $cursor->addWeek();
         }
 
         $monthlyItems = self::buildGroupItems($schedules);
@@ -190,8 +270,8 @@ class AdRevenueReportSupport
     }
 
     /**
-     * 起算日（含）之後的派單才進正式結算。每個月結一次：該月成交總額 × 5%，只四捨五入一次。
-     * 起算當月從起算日算到月底，之後每個月整月各結一次。累計是各月廣告費相加。
+     * 正式結算只結起算日起的那 7 天。成效週次也從起算日起每 7 天一段。
+     * 累計是每一段 7 天各自四捨五入後再相加。
      *
      * @return array<string, mixed>
      */
@@ -226,21 +306,18 @@ class AdRevenueReportSupport
         $month = self::resolveMonth($yearMonth);
         $schedules = self::fbAdSchedules($startedOn, null);
         $through = self::formalThrough($schedules);
-        $selected = self::formalMonthSlice(
-            $schedules,
-            $startedOn,
-            $month['month_start'],
-            $through,
-            true,
-        );
+        $selectedWeek = self::sevenDayPeriod($startedOn);
+        $selected = $selectedWeek['range_start']->format('Y-m') === $month['year_month']
+            ? self::periodSlice($schedules, $selectedWeek['range_start'], $selectedWeek['range_end'], $through, true)
+            : null;
 
         $sinceFee = 0;
-        $cursor = $startedOn->copy()->startOfMonth();
-        $lastMonth = $through->copy()->startOfMonth();
-        while ($cursor->lte($lastMonth)) {
-            $slice = self::formalMonthSlice($schedules, $startedOn, $cursor, $through, false);
+        $cursor = $startedOn->copy()->startOfDay();
+        while ($cursor->lte($through)) {
+            $period = self::sevenDayPeriod($cursor);
+            $slice = self::periodSlice($schedules, $period['range_start'], $period['range_end'], $through, false);
             $sinceFee += (int) ($slice['vendor_fee_amount'] ?? 0);
-            $cursor->addMonth();
+            $cursor->addDays(7);
         }
 
         return [
@@ -327,51 +404,6 @@ class AdRevenueReportSupport
         }
 
         return $through;
-    }
-
-    /**
-     * 一個日曆月結一次。起算日若落在月中，該月只算起算日之後。整月在起算日之前則不結。
-     *
-     * @param  Collection<int, DailySchedule>  $schedules
-     * @return array<string, mixed>|null
-     */
-    private static function formalMonthSlice(
-        Collection $schedules,
-        Carbon $startedOn,
-        Carbon $monthStart,
-        Carbon $through,
-        bool $withItems,
-    ): ?array {
-        $rangeStart = $monthStart->copy()->startOfMonth()->startOfDay();
-        $monthEnd = $monthStart->copy()->endOfMonth()->endOfDay();
-        if ($monthEnd->lt($startedOn)) {
-            return null;
-        }
-        if ($rangeStart->lt($startedOn)) {
-            $rangeStart = $startedOn->copy();
-        }
-
-        $orderEnd = $monthEnd->copy();
-        if ($orderEnd->gt($through)) {
-            $orderEnd = $through->copy();
-        }
-
-        $matched = $rangeStart->gt($orderEnd)
-            ? collect()
-            : self::matchByCreatedAt($schedules, $rangeStart, $orderEnd);
-        $items = self::buildGroupItems($matched);
-        $dealAmount = (int) $matched->sum(fn (DailySchedule $schedule) => (int) $schedule->cleaning_price);
-
-        return [
-            'applies' => true,
-            'year_month' => $monthStart->copy()->startOfMonth()->format('Y-m'),
-            'period_start' => $rangeStart->toDateString(),
-            'period_end' => $monthEnd->toDateString(),
-            'orders_received' => count($items),
-            'deal_amount' => $dealAmount,
-            'vendor_fee_amount' => self::vendorFeeAmount($dealAmount),
-            'items' => $withItems ? $items : [],
-        ];
     }
 
     /**

@@ -295,17 +295,15 @@ class AdRevenueReportApiTest extends TestCase
 
         $this->assertTrue($monthly['applies']);
         $this->assertSame('2026-11-10', $monthly['period_start']);
-        $this->assertSame('2026-11-30', $monthly['period_end']);
+        $this->assertSame('2026-11-16', $monthly['period_end']);
         $this->assertSame(2, $monthly['orders_received']);
         $this->assertSame(5000, $monthly['deal_amount']);
         $this->assertSame(250, $monthly['vendor_fee_amount']);
         $this->assertSame(250, $response->json('data.formal_settlement.since_start.vendor_fee_amount'));
 
         $weeks = collect($response->json('data.weeks'));
-        $this->assertNull($weeks->firstWhere('label', '1101-1107'));
-        $this->assertNull($weeks->firstWhere('label', '1108-1114'));
-        $this->assertSame(3000, $weeks->firstWhere('label', '1110-1114')['deal_amount']);
-        $this->assertSame(2000, $weeks->firstWhere('label', '1115-1121')['deal_amount']);
+        $this->assertSame(5000, $weeks->firstWhere('label', '1110-1116')['deal_amount']);
+        $this->assertSame(0, $weeks->firstWhere('label', '1117-1123')['deal_amount']);
 
         $this->postJson('/api/admin/ad-revenue-report/start-settlement', [
             'year_month' => '2026-11',
@@ -366,7 +364,7 @@ class AdRevenueReportApiTest extends TestCase
         $monthly = $response->json('data.formal_settlement.monthly');
         $this->assertTrue($monthly['applies']);
         $this->assertSame('2026-12-02', $monthly['period_start']);
-        $this->assertSame('2026-12-31', $monthly['period_end']);
+        $this->assertSame('2026-12-08', $monthly['period_end']);
         $this->assertSame(5000, $monthly['deal_amount']);
         $this->assertSame(250, $monthly['vendor_fee_amount']);
 
@@ -421,15 +419,16 @@ class AdRevenueReportApiTest extends TestCase
 
         $this->getJson('/api/admin/ad-revenue-report?year_month=2026-12')
             ->assertOk()
+            ->assertJsonPath('data.formal_settlement.monthly.period_start', '2026-12-08')
+            ->assertJsonPath('data.formal_settlement.monthly.period_end', '2026-12-14')
             ->assertJsonPath('data.formal_settlement.monthly.deal_amount', 20)
             ->assertJsonPath('data.formal_settlement.monthly.vendor_fee_amount', 1)
             ->assertJsonPath('data.formal_settlement.since_start.vendor_fee_amount', 6);
 
-        $this->getJson('/api/admin/ad-revenue-report?year_month=2027-01')
-            ->assertOk()
-            ->assertJsonPath('data.formal_settlement.monthly.period_start', '2027-01-01')
-            ->assertJsonPath('data.formal_settlement.monthly.deal_amount', 100)
-            ->assertJsonPath('data.formal_settlement.monthly.vendor_fee_amount', 5);
+        $january = $this->getJson('/api/admin/ad-revenue-report?year_month=2027-01')->assertOk();
+        $this->assertFalse($january->json('data.formal_settlement.monthly.applies'));
+        $januaryWeeks = collect($january->json('data.weeks'));
+        $this->assertSame(100, $januaryWeeks->firstWhere('label', '0101-0104')['deal_amount']);
 
         Carbon::setTestNow();
     }

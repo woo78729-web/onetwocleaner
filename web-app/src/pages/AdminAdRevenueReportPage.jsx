@@ -173,7 +173,7 @@ export default function AdminAdRevenueReportPage() {
 
     if (formal.active && startDate !== formal.started_on) {
       const confirmed = window.confirm(
-        `改成 ${startDate} 後，月結和週次都從這天開始算。${formal.started_on} 以前的單不再計入。確定嗎？`,
+        `改成 ${startDate} 後，正式結算只算這天起的 7 天，週次也從這天每 7 天一段。${formal.started_on} 以前的單不再計入。確定嗎？`,
       );
       if (!confirmed) {
         return;
@@ -228,7 +228,7 @@ export default function AdminAdRevenueReportPage() {
       [],
       ...(formal.active ? [
         ['正式結算起算日', formal.started_on],
-        ['結算月份', '區間', '已收單(組)', '成交總額', `本月廣告費(${feePercent}%)`],
+        ['結算週次', '區間', '已收單(組)', '成交總額', `本周廣告費(${feePercent}%)`],
         ...(formalMonthly.applies ? [[
           formalMonthly.year_month,
           `${formalMonthly.period_start}～${formalMonthly.period_end}`,
@@ -266,7 +266,7 @@ export default function AdminAdRevenueReportPage() {
           <div>
             <h2 className="card-title">廣告收益回報</h2>
             <p className="hint">
-              只顯示所選月份的 FB廣告週次；已收單依同名同電話併成一組，點數字可查看進單日與班表明細，歸週只看進單時間（改施工日不影響），月成交總額 × {feePercent}%＝廠商廣告費。調好起算日後，月結和各週都從那天開始算。
+              只顯示所選月份的 FB廣告週次；已收單依同名同電話併成一組，點數字可查看進單日與班表明細，歸週只看進單時間（改施工日不影響）。調好起算日後，從那天起每 7 天一段（例如 1207-1213、1214-1220）。
             </p>
           </div>
           <div className="toolbar" style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
@@ -309,8 +309,8 @@ export default function AdminAdRevenueReportPage() {
             <h2 className="card-title">正式結算</h2>
             <p className="hint">
               {formal.active
-                ? `起算日 ${formal.started_on}。月結廣告費和成效週次都從這天開始算，之前的單不計入。起算當月從這天算到月底，之後每個月整月各結一次，該月成交總額 × ${feePercent}%。`
-                : '預繳對方說還沒跑完，跑完會再通知日期。日期確定前先不要按。等他說了哪一天，選那天再開始；那天（含）之後的 FB廣告派單才按月結算，之前仍算預繳。'}
+                ? `起算日 ${formal.started_on}。正式結算只算這天起的 7 天，不是整月。下面週次也從這天起每 7 天一段。`
+                : '預繳對方說還沒跑完，跑完會再通知日期。日期確定前先不要按。等他說了哪一天，選那天再開始；正式結算只算那天起的 7 天，之前仍算預繳。'}
             </p>
           </div>
           {canStartSettlement && (
@@ -345,7 +345,7 @@ export default function AdminAdRevenueReportPage() {
           <>
             <div style={{ display: 'grid', gap: 12, gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))', padding: '0 16px 16px' }}>
               <div className="partner-settlement-hero">
-                <p className="partner-settlement-hero__label">本月正式結算</p>
+                <p className="partner-settlement-hero__label">本周結算</p>
                 <p className="partner-settlement-hero__value">
                   {loading ? '…' : `${formatMoney(formalMonthly.vendor_fee_amount)} 元`}
                 </p>
@@ -361,16 +361,16 @@ export default function AdminAdRevenueReportPage() {
               <table className="data-table">
                 <thead>
                   <tr>
-                    <th>結算月份</th>
+                    <th>結算週次</th>
                     <th>已收單(組)</th>
                     <th>成交總額</th>
-                    <th>本月廣告費</th>
+                    <th>本周廣告費</th>
                   </tr>
                 </thead>
                 <tbody>
                   {!formalMonthly.applies ? (
                     <tr>
-                      <td colSpan={4}>這個月在起算日之前，沒有要結的帳。</td>
+                      <td colSpan={4}>正式結算是 {formal.started_on} 起的那 7 天，請切到那一週所在的月份。</td>
                     </tr>
                   ) : (
                     <tr>
@@ -440,7 +440,7 @@ export default function AdminAdRevenueReportPage() {
       <section className="card table-card">
         <div className="card-header" style={{ padding: '16px 16px 0' }}>
           <h2 className="card-title">成效指標追蹤</h2>
-          <p className="hint">週次以週日～週六為一週；起算日若落在週中，第一週從起算日當天開始。點「已收單(組)」可看每一組／每一筆。</p>
+          <p className="hint">從起算日起每 7 天一段；還沒設定時仍是週日～週六。點「已收單(組)」可看每一組／每一筆。</p>
         </div>
         <div className="table-wrap">
           {loading ? (
