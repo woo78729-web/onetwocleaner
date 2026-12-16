@@ -4,6 +4,21 @@ import { PageAlert } from '../components/PageAlert';
 import { api } from '../api/client';
 import { getServiceAreaLabel, getServiceAreaRegion, SERVICE_AREA_REGIONS } from '../utils/serviceAreas';
 
+const PERIOD_OPTIONS = [
+  { value: '3', label: '前3個月' },
+  { value: '6', label: '近半年' },
+  { value: '12', label: '滿12個月' },
+];
+
+function monthsAgo(months) {
+  const date = new Date();
+  date.setMonth(date.getMonth() - months);
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  const day = String(date.getDate()).padStart(2, '0');
+
+  return `${date.getFullYear()}-${month}-${day}`;
+}
+
 const SOURCE_OPTIONS = [
   { value: 'line', label: 'LINE', color: '#43A047' },
   { value: 'fb', label: 'FB', color: '#1E88E5' },
@@ -138,7 +153,7 @@ export default function AdminCustomerWashReminderPage() {
   const [busyKey, setBusyKey] = useState('');
   const [query, setQuery] = useState('');
   const [sourceFilter, setSourceFilter] = useState('');
-  const [showWaiting, setShowWaiting] = useState(false);
+  const [period, setPeriod] = useState('6');
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
 
@@ -174,15 +189,22 @@ export default function AdminCustomerWashReminderPage() {
     const needle = query.trim().toLowerCase();
 
     return items.filter((item) => {
+      if (period === '12') {
+        if (!item.due) {
+          return false;
+        }
+      } else if (item.last_work_date < monthsAgo(Number(period))) {
+        return false;
+      }
+
       if (sourceFilter && sourceOption(item.customer_source).value !== sourceFilter) {
         return false;
       }
 
       return matchesQuery(item, needle);
     });
-  }, [items, query, sourceFilter]);
-  const dueItems = filtered.filter((item) => item.due);
-  const waitingItems = filtered.filter((item) => !item.due);
+  }, [items, query, sourceFilter, period]);
+  const periodLabel = PERIOD_OPTIONS.find((option) => option.value === period)?.label || '';
 
   function applyPayload(result, nextMessage) {
     setItems(result.data?.items || []);
@@ -229,11 +251,23 @@ export default function AdminCustomerWashReminderPage() {
           <div>
             <h2 className="card-title">大量客戶回訪</h2>
             <p className="hint">
-              {minUnits} 台以上，或有填統編，距上次清洗滿一年的客戶。前面的顏色分辨 LINE、FB、電聯。
+              回訪通知是洗完滿 12 個月。目前紀錄大約從 7 月開始，還沒有人滿一年，所以先用近半年或前 3 個月預覽。{minUnits} 台以上或有統編才會出現，前面的顏色分辨 LINE、FB、電聯。
             </p>
           </div>
         </div>
         <div style={{ padding: '0 16px 16px' }}>
+          <div className="wash-reminder-filters">
+            {PERIOD_OPTIONS.map((option) => (
+              <button
+                key={option.value}
+                type="button"
+                className={`btn btn-sm ${period === option.value ? 'btn-primary' : 'btn-secondary'}`}
+                onClick={() => setPeriod(option.value)}
+              >
+                {option.label}
+              </button>
+            ))}
+          </div>
           <div className="wash-reminder-filters">
             <button
               type="button"
@@ -261,39 +295,20 @@ export default function AdminCustomerWashReminderPage() {
         </div>
       </section>
 
-      <section className="card table-card" style={{ marginBottom: 16 }}>
+      <section className="card table-card">
         <div className="card-header">
-          <h2 className="card-title">該聯絡了（{loading ? '…' : dueItems.length}）</h2>
+          <h2 className="card-title">
+            {period === '12' ? '回訪通知' : '預覽'}：{periodLabel}（{loading ? '…' : filtered.length}）
+          </h2>
         </div>
         {loading ? <p className="hint">載入中…</p> : (
           <CustomerTable
-            items={dueItems}
+            items={filtered}
             busyKey={busyKey}
             onContact={handleContact}
             onClear={handleClear}
           />
         )}
-      </section>
-
-      <section className="card table-card">
-        <div className="card-header">
-          <h2 className="card-title">還沒滿一年（{loading ? '…' : waitingItems.length}）</h2>
-          <button
-            type="button"
-            className="btn btn-secondary btn-sm"
-            onClick={() => setShowWaiting((open) => !open)}
-          >
-            {showWaiting ? '收合' : '展開'}
-          </button>
-        </div>
-        {showWaiting && !loading ? (
-          <CustomerTable
-            items={waitingItems}
-            busyKey={busyKey}
-            onContact={handleContact}
-            onClear={handleClear}
-          />
-        ) : null}
       </section>
     </Layout>
   );
