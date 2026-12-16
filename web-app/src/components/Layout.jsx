@@ -4,6 +4,7 @@ import { useAuth } from '../context/AuthContext';
 import { assetUrl } from '../utils/assetUrl';
 import { getMobileTabItems, getNavStructure } from '../utils/navItems';
 import { getRoleLabel } from '../utils/permissions';
+import { CustomerWashReminderBanner } from './CustomerWashReminderBanner';
 import { UnitChangeAlertModal } from './UnitChangeAlertModal';
 import { DailyAnnouncementModal } from './DailyAnnouncementModal';
 import { PageLoadingFallback } from './AppStatusScreens';
@@ -383,7 +384,10 @@ function LayoutFrame({ title, children }) {
           </nav>
         )}
 
-        <main className="page-content">{children}</main>
+        <main className="page-content">
+          <CustomerWashReminderBanner />
+          {children}
+        </main>
 
         <UnitChangeAlertModal
           open={unitChangeAlertOpen}

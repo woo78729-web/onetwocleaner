@@ -26,6 +26,7 @@ const AdminScheduleDayPage = lazy(lazyRetry(() => import('./pages/AdminScheduleD
 const AdminProjectsPage = lazy(lazyRetry(() => import('./pages/AdminProjectsPage')));
 const EmergencyMaintenancePage = lazy(lazyRetry(() => import('./pages/EmergencyMaintenancePage')));
 const PhoneLookupPage = lazy(lazyRetry(() => import('./pages/PhoneLookupPage')));
+const AdminCustomerWashReminderPage = lazy(lazyRetry(() => import('./pages/AdminCustomerWashReminderPage')));
 const MaintenanceRecordsPage = lazy(lazyRetry(() => import('./pages/MaintenanceRecordsPage')));
 const MailTrackingPage = lazy(lazyRetry(() => import('./pages/MailTrackingPage')));
 const RemittanceTrackingPage = lazy(lazyRetry(() => import('./pages/RemittanceTrackingPage')));
@@ -84,6 +85,7 @@ export default function App() {
                     <Route path="/admin/schedules/day/:date" element={<AdminScheduleDayPage />} />
                     <Route path="/admin/leaves" element={<AdminLeaveCalendarPage />} />
                     <Route path="/admin/projects" element={<AdminProjectsPage />} />
+                    <Route path="/admin/customer-wash-reminders" element={<AdminCustomerWashReminderPage />} />
                   </Route>
 
                   <Route element={<ProtectedRoute permission="phone.lookup" />}>
