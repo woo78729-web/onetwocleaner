@@ -1,8 +1,11 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Layout } from '../components/Layout';
 import { PageAlert } from '../components/PageAlert';
+import { Pagination } from '../components/Pagination';
 import { api } from '../api/client';
 import { getServiceAreaLabel, getServiceAreaRegion, SERVICE_AREA_REGIONS } from '../utils/serviceAreas';
+
+const PAGE_SIZE = 10;
 
 const PERIOD_OPTIONS = [
   { value: '3', label: '前3個月' },
@@ -70,7 +73,21 @@ function matchesQuery(item, query) {
   return haystack.includes(query);
 }
 
-function CustomerTable({ items, busyKey, onContact, onClear }) {
+function categoryTags(item) {
+  const reasons = item.reasons || [];
+  const tags = [];
+
+  if (reasons.some((reason) => reason.includes('台以上')) || Number(item.peak_units) >= 5) {
+    tags.push({ key: 'large', label: '大量客戶' });
+  }
+  if (reasons.includes('有統編') || item.invoice_tax_id) {
+    tags.push({ key: 'tax', label: '統編客戶' });
+  }
+
+  return tags;
+}
+
+function CustomerTable({ items, busyKey, onToggle }) {
   if (!items.length) {
     return <p className="hint">沒有符合的客戶。</p>;
   }
@@ -86,7 +103,8 @@ function CustomerTable({ items, busyKey, onContact, onClear }) {
             <th>電話</th>
             <th>上次清洗時間</th>
             <th className="num">台數</th>
-            <th></th>
+            <th>分類</th>
+            <th>已連繫</th>
           </tr>
         </thead>
         <tbody>
@@ -111,31 +129,27 @@ function CustomerTable({ items, busyKey, onContact, onClear }) {
                   <a href={`tel:${item.customer_phone}`}>{item.customer_phone}</a>
                 ) : '—'}
               </td>
-              <td>
-                {item.last_work_date}
-                {item.contacted_on ? <div className="hint">已聯絡 {item.contacted_on}</div> : null}
-              </td>
+              <td>{item.last_work_date}</td>
               <td className="num">{item.last_units}</td>
               <td>
-                {item.due ? (
-                  <button
-                    type="button"
-                    className="btn btn-primary btn-sm"
+                <div className="wash-reminder-tags">
+                  {categoryTags(item).map((tag) => (
+                    <span key={tag.key} className={`wash-reminder-tag${tag.key === 'tax' ? ' is-tax' : ''}`}>
+                      {tag.label}
+                    </span>
+                  ))}
+                </div>
+              </td>
+              <td>
+                <label className="wash-reminder-check">
+                  <input
+                    type="checkbox"
+                    checked={Boolean(item.contacted_on)}
                     disabled={busyKey === item.customer_key}
-                    onClick={() => onContact(item)}
-                  >
-                    已聯絡
-                  </button>
-                ) : item.contacted_on ? (
-                  <button
-                    type="button"
-                    className="btn btn-secondary btn-sm"
-                    disabled={busyKey === item.customer_key}
-                    onClick={() => onClear(item)}
-                  >
-                    恢復提醒
-                  </button>
-                ) : null}
+                    onChange={(event) => onToggle(item, event.target.checked)}
+                  />
+                  已連繫
+                </label>
               </td>
             </tr>
             );
@@ -154,6 +168,7 @@ export default function AdminCustomerWashReminderPage() {
   const [query, setQuery] = useState('');
   const [sourceFilter, setSourceFilter] = useState('');
   const [period, setPeriod] = useState('6');
+  const [page, setPage] = useState(1);
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
 
@@ -205,6 +220,13 @@ export default function AdminCustomerWashReminderPage() {
     });
   }, [items, query, sourceFilter, period]);
   const periodLabel = PERIOD_OPTIONS.find((option) => option.value === period)?.label || '';
+  const pageCount = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
+  const currentPage = Math.min(page, pageCount);
+  const pageItems = filtered.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
+
+  useEffect(() => {
+    setPage(1);
+  }, [query, sourceFilter, period]);
 
   function applyPayload(result, nextMessage) {
     setItems(result.data?.items || []);
@@ -214,29 +236,17 @@ export default function AdminCustomerWashReminderPage() {
     window.dispatchEvent(new Event('ac:customer-wash-reminders-refresh'));
   }
 
-  async function handleContact(item) {
+  async function handleToggle(item, checked) {
     setBusyKey(item.customer_key);
     setError('');
 
     try {
-      const result = await api.contactCustomerWashReminder(item.customer_key);
-      applyPayload(result, '已記下聯絡，一年後再提醒');
+      const result = checked
+        ? await api.contactCustomerWashReminder(item.customer_key)
+        : await api.clearCustomerWashReminder(item.customer_key);
+      applyPayload(result, checked ? '已記下連繫' : '已取消連繫');
     } catch (err) {
-      setError(err?.message || '無法記下聯絡');
-    } finally {
-      setBusyKey('');
-    }
-  }
-
-  async function handleClear(item) {
-    setBusyKey(item.customer_key);
-    setError('');
-
-    try {
-      const result = await api.clearCustomerWashReminder(item.customer_key);
-      applyPayload(result, '已恢復提醒');
-    } catch (err) {
-      setError(err?.message || '無法恢復提醒');
+      setError(err?.message || '無法更新連繫狀態');
     } finally {
       setBusyKey('');
     }
@@ -295,7 +305,7 @@ export default function AdminCustomerWashReminderPage() {
         </div>
       </section>
 
-      <section className="card table-card">
+      <section className="card table-card wash-reminder-list">
         <div className="card-header">
           <h2 className="card-title">
             {period === '12' ? '回訪通知' : '預覽'}：{periodLabel}（{loading ? '…' : filtered.length}）
@@ -303,12 +313,21 @@ export default function AdminCustomerWashReminderPage() {
         </div>
         {loading ? <p className="hint">載入中…</p> : (
           <CustomerTable
-            items={filtered}
+            items={pageItems}
             busyKey={busyKey}
-            onContact={handleContact}
-            onClear={handleClear}
+            onToggle={handleToggle}
           />
         )}
+        {!loading && filtered.length > PAGE_SIZE ? (
+          <Pagination
+            pagination={{
+              current_page: currentPage,
+              last_page: pageCount,
+              total: filtered.length,
+            }}
+            onPageChange={setPage}
+          />
+        ) : null}
       </section>
     </Layout>
   );

@@ -3168,3 +3168,51 @@ select option {
   border-radius: 50%;
   flex: none;
 }
+
+.wash-reminder-list.table-card {
+  overflow: visible;
+}
+
+.wash-reminder-list .card-header,
+.wash-reminder-list > .hint {
+  padding: 16px 18px 0;
+}
+
+.wash-reminder-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.wash-reminder-tag {
+  display: inline-flex;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: #e8f1fb;
+  color: #1d4e89;
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.wash-reminder-tag.is-tax {
+  background: #fff4e5;
+  color: #9a5b00;
+}
+
+.wash-reminder-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.wash-reminder-check input {
+  width: 18px;
+  height: 18px;
+  min-height: 18px;
+  margin: 0;
+  padding: 0;
+  box-shadow: none;
+}
