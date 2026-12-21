@@ -49,6 +49,7 @@ class AdRevenueReportApiTest extends TestCase
     {
         Carbon::setTestNow(Carbon::create(2026, 11, 11, 12, 0, 0, 'Asia/Taipei'));
         Sanctum::actingAs($this->admin);
+        AdSettlementSetting::query()->delete();
 
         $weekA = DailySchedule::query()->create($this->scheduleAttributes([
             'user_id' => $this->employee->id,
@@ -110,7 +111,7 @@ class AdRevenueReportApiTest extends TestCase
 
         $weeks = collect($response->json('data.weeks'));
         $this->assertTrue($weeks->every(fn (array $week) => str_starts_with($week['week_start'], '2026-11')));
-        $this->assertSame(['1101-1107', '1108-1114', '1115-1121', '1122-1128', '1129-1205'], $weeks->pluck('label')->all());
+        $this->assertSame(['1101-1107', '1108-1114', '1115-1121', '1122-1128', '1129-1130'], $weeks->pluck('label')->all());
 
         $this->assertSame(1, $weeks->firstWhere('label', '1101-1107')['orders_received']);
         $this->assertSame(9000, $weeks->firstWhere('label', '1101-1107')['deal_amount']);
@@ -124,6 +125,7 @@ class AdRevenueReportApiTest extends TestCase
     {
         Carbon::setTestNow(Carbon::create(2026, 11, 11, 12, 0, 0, 'Asia/Taipei'));
         Sanctum::actingAs($this->admin);
+        AdSettlementSetting::query()->delete();
 
         $schedule = DailySchedule::query()->create($this->scheduleAttributes([
             'user_id' => $this->employee->id,
@@ -181,6 +183,7 @@ class AdRevenueReportApiTest extends TestCase
     {
         Carbon::setTestNow(Carbon::create(2026, 11, 11, 12, 0, 0, 'Asia/Taipei'));
         Sanctum::actingAs($this->admin);
+        AdSettlementSetting::query()->delete();
 
         $first = DailySchedule::query()->create($this->scheduleAttributes([
             'user_id' => $this->employee->id,
@@ -429,6 +432,68 @@ class AdRevenueReportApiTest extends TestCase
         $this->assertFalse($january->json('data.formal_settlement.monthly.applies'));
         $januaryWeeks = collect($january->json('data.weeks'));
         $this->assertSame(100, $januaryWeeks->firstWhere('label', '0101-0104')['deal_amount']);
+
+        Carbon::setTestNow();
+    }
+
+    public function test_ad_settlement_excludes_customer_tax_from_deal_amount(): void
+    {
+        Carbon::setTestNow(Carbon::create(2026, 11, 11, 12, 0, 0, 'Asia/Taipei'));
+        Sanctum::actingAs($this->admin);
+        AdSettlementSetting::query()->delete();
+
+        $taxed = DailySchedule::query()->create($this->scheduleAttributes([
+            'user_id' => $this->employee->id,
+            'work_date' => '2026-11-12',
+            'customer_name' => '含稅客戶',
+            'customer_phone' => '0914000001',
+            'customer_source' => CustomerSource::FB_AD,
+            'ac_units' => 2,
+            'unit_price' => 1500,
+            'pricing_lines' => [[
+                'ac_units' => 2,
+                'unit_price' => 1500,
+                'invoice_type' => 'duplicate',
+                'charge_customer_tax' => true,
+            ]],
+            'needs_invoice' => true,
+            'invoice_charge_customer_tax' => true,
+            'cleaning_price' => 3150,
+            'task_details' => '2台1500(二聯)(含5%)=3150',
+        ]));
+        $taxed->forceFill(['created_at' => '2026-11-10 09:30:00'])->save();
+
+        $untaxed = DailySchedule::query()->create($this->scheduleAttributes([
+            'user_id' => $this->employee->id,
+            'work_date' => '2026-11-12',
+            'customer_name' => '未稅客戶',
+            'customer_phone' => '0914000002',
+            'customer_source' => CustomerSource::FB_AD,
+            'ac_units' => 2,
+            'unit_price' => 1500,
+            'pricing_lines' => [[
+                'ac_units' => 2,
+                'unit_price' => 1500,
+                'invoice_type' => 'none',
+                'charge_customer_tax' => false,
+            ]],
+            'cleaning_price' => 3000,
+            'task_details' => '2台3000',
+        ]));
+        $untaxed->forceFill(['created_at' => '2026-11-10 10:00:00'])->save();
+
+        $response = $this->getJson('/api/admin/ad-revenue-report?year_month=2026-11')
+            ->assertOk()
+            ->assertJsonPath('data.monthly.orders_received', 2)
+            ->assertJsonPath('data.monthly.deal_amount', 6000)
+            ->assertJsonPath('data.monthly.vendor_fee_amount', 300);
+
+        $week = collect($response->json('data.weeks'))->firstWhere('label', '1108-1114');
+        $this->assertSame(6000, $week['deal_amount']);
+
+        $taxedItem = collect($week['items'])->firstWhere('customer_name', '含稅客戶');
+        $this->assertSame(3000, $taxedItem['deal_amount']);
+        $this->assertSame(3000, $taxedItem['schedules'][0]['amount']);
 
         Carbon::setTestNow();
     }

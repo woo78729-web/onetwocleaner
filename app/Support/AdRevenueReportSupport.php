@@ -18,6 +18,45 @@ class AdRevenueReportSupport
     }
 
     /**
+     * 廣告成交只算未稅金額。含稅 3150 只算 3000。
+     */
+    public static function dealAmount(DailySchedule $schedule): int
+    {
+        $lines = SchedulePricing::normalizeLines(
+            $schedule->pricing_lines,
+            (int) ($schedule->ac_units ?? 0) ?: null,
+            (int) ($schedule->unit_price ?? 0) ?: null,
+        );
+
+        $needsInvoice = (bool) $schedule->needs_invoice;
+        $subtotal = 0;
+        $customerAmount = 0;
+
+        foreach ($lines as $line) {
+            $line = SchedulePricing::applyInvoiceFlag($line, $needsInvoice);
+            $totals = SchedulePricing::calculateLineTotals($line);
+            $subtotal += $totals['subtotal'];
+            $customerAmount += $totals['customer_amount'];
+        }
+
+        $stored = (int) $schedule->cleaning_price;
+
+        if ($stored === $customerAmount || $stored === $subtotal) {
+            return $subtotal;
+        }
+
+        if ($subtotal > 0 && $stored === $subtotal + (int) round($subtotal * SchedulePricing::CUSTOMER_SURCHARGE_RATE)) {
+            return $subtotal;
+        }
+
+        if ($stored > 0 && self::chargedCustomerTax($schedule, $lines, $needsInvoice)) {
+            return (int) round($stored / (1 + SchedulePricing::CUSTOMER_SURCHARGE_RATE));
+        }
+
+        return $stored > 0 ? $stored : $subtotal;
+    }
+
+    /**
      * @return array{week_start: string, week_end: string, range_start: Carbon, range_end: Carbon, label: string}
      */
     public static function resolveWeek(?string $weekStart = null): array
@@ -102,7 +141,7 @@ class AdRevenueReportSupport
             ? collect()
             : self::matchByCreatedAt($schedules, $rangeStart, $orderEnd);
         $items = self::buildGroupItems($matched);
-        $dealAmount = (int) $matched->sum(fn (DailySchedule $schedule) => (int) $schedule->cleaning_price);
+        $dealAmount = (int) $matched->sum(fn (DailySchedule $schedule) => self::dealAmount($schedule));
 
         return [
             'applies' => true,
@@ -140,7 +179,7 @@ class AdRevenueReportSupport
     /**
      * 只統計來源＝FB廣告；週次只列當月（週日起日在該月內）。
      * 「已收單」依姓名＋電話去重成組；歸週只看進單時間 created_at，改施工日不影響。
-     * 成交總額仍加總各班表金額；items 供點開查帳。
+     * 成交總額加總各班表未稅金額；items 供點開查帳。
      *
      * @return array{
      *   basis: string,
@@ -173,15 +212,7 @@ class AdRevenueReportSupport
             ? collect()
             : DailySchedule::query()
                 ->where('customer_source', CustomerSource::FB_AD)
-                ->select([
-                    'id',
-                    'created_at',
-                    'work_date',
-                    'cleaning_price',
-                    'customer_name',
-                    'customer_phone',
-                    'fb_display_name',
-                ])
+                ->select(self::scheduleAmountColumns())
                 ->where('created_at', '>=', $countStart)
                 ->where('created_at', '<=', $month['month_end'])
                 ->orderBy('created_at')
@@ -230,7 +261,7 @@ class AdRevenueReportSupport
                 'week_end' => $rangeEnd->toDateString(),
                 'label' => self::weekLabel($rangeStart, $rangeEnd),
                 'orders_received' => count($items),
-                'deal_amount' => (int) $matched->sum(fn (DailySchedule $schedule) => (int) $schedule->cleaning_price),
+                'deal_amount' => (int) $matched->sum(fn (DailySchedule $schedule) => self::dealAmount($schedule)),
                 'items' => $items,
             ];
 
@@ -238,7 +269,7 @@ class AdRevenueReportSupport
         }
 
         $monthlyItems = self::buildGroupItems($schedules);
-        $monthlyDealAmount = (int) $schedules->sum(fn (DailySchedule $schedule) => (int) $schedule->cleaning_price);
+        $monthlyDealAmount = (int) $schedules->sum(fn (DailySchedule $schedule) => self::dealAmount($schedule));
 
         return [
             'basis' => 'created_at',
@@ -326,7 +357,7 @@ class AdRevenueReportSupport
             'monthly' => $selected ?? $emptyMonth,
             'since_start' => [
                 'orders_received' => count(self::buildGroupItems($schedules)),
-                'deal_amount' => (int) $schedules->sum(fn (DailySchedule $schedule) => (int) $schedule->cleaning_price),
+                'deal_amount' => (int) $schedules->sum(fn (DailySchedule $schedule) => self::dealAmount($schedule)),
                 'vendor_fee_amount' => $sinceFee,
             ],
         ];
@@ -371,15 +402,7 @@ class AdRevenueReportSupport
     {
         $query = DailySchedule::query()
             ->where('customer_source', CustomerSource::FB_AD)
-            ->select([
-                'id',
-                'created_at',
-                'work_date',
-                'cleaning_price',
-                'customer_name',
-                'customer_phone',
-                'fb_display_name',
-            ])
+            ->select(self::scheduleAmountColumns())
             ->where('created_at', '>=', $from)
             ->orderBy('created_at');
 
@@ -447,7 +470,7 @@ class AdRevenueReportSupport
                             'intake_at' => $createdAt->format('Y-m-d H:i'),
                             'intake_date' => $createdAt->toDateString(),
                             'work_date' => $schedule->work_date?->format('Y-m-d'),
-                            'amount' => (int) $schedule->cleaning_price,
+                            'amount' => self::dealAmount($schedule),
                         ];
                     })
                     ->all();
@@ -465,6 +488,46 @@ class AdRevenueReportSupport
             ->sortBy('first_intake_at')
             ->values()
             ->all();
+    }
+
+    /**
+     * @return list<string>
+     */
+    private static function scheduleAmountColumns(): array
+    {
+        return [
+            'id',
+            'created_at',
+            'work_date',
+            'cleaning_price',
+            'ac_units',
+            'unit_price',
+            'needs_invoice',
+            'invoice_charge_customer_tax',
+            'pricing_lines',
+            'customer_name',
+            'customer_phone',
+            'fb_display_name',
+        ];
+    }
+
+    /**
+     * @param  list<array<string, mixed>>  $lines
+     */
+    private static function chargedCustomerTax(DailySchedule $schedule, array $lines, bool $needsInvoice): bool
+    {
+        if ((bool) $schedule->invoice_charge_customer_tax) {
+            return true;
+        }
+
+        foreach ($lines as $line) {
+            $line = SchedulePricing::applyInvoiceFlag($line, $needsInvoice);
+            if (SchedulePricing::calculateLineTotals($line)['charge_customer_tax']) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     public static function groupKey(DailySchedule $schedule): string

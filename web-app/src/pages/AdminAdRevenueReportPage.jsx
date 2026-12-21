@@ -48,7 +48,7 @@ function AdRevenueDetailModal({ open, title, items, onClose }) {
         <div className="modal-header">
           <div>
             <h2 id="ad-revenue-detail-title" className="modal-title">{title}</h2>
-            <p className="hint">同名同電話為一組；進單日依建立時間，方便對帳。</p>
+            <p className="hint">同名同電話為一組；進單日依建立時間，方便對帳。金額不含客戶稅金。</p>
           </div>
           <button type="button" className="btn btn-secondary btn-sm" onClick={onClose}>
             關閉
@@ -266,7 +266,7 @@ export default function AdminAdRevenueReportPage() {
           <div>
             <h2 className="card-title">廣告收益回報</h2>
             <p className="hint">
-              只顯示所選月份的 FB廣告週次；已收單依同名同電話併成一組，點數字可查看進單日與班表明細，歸週只看進單時間（改施工日不影響）。調好起算日後，從那天起每 7 天一段（例如 1207-1213、1214-1220）。
+              只顯示所選月份的 FB廣告週次；已收單依同名同電話併成一組，點數字可查看進單日與班表明細，歸週只看進單時間（改施工日不影響）。成交總額不含客戶稅金，含稅 3150 只算 3000。調好起算日後，從那天起每 7 天一段（例如 1207-1213、1214-1220）。
             </p>
           </div>
           <div className="toolbar" style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
@@ -403,7 +403,7 @@ export default function AdminAdRevenueReportPage() {
       <section className="card" style={{ marginBottom: 16 }}>
         <div className="card-header">
           <h2 className="card-title">月結廣告費</h2>
-          <p className="hint">月成交總額 × {feePercent}% = 應付廠商廣告費（僅 FB廣告）</p>
+          <p className="hint">月成交總額 × {feePercent}% = 應付廠商廣告費（僅 FB廣告，金額不含客戶稅金）</p>
         </div>
         <div style={{ display: 'grid', gap: 12, gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))', padding: '0 16px 16px' }}>
           <div className="partner-settlement-hero">
