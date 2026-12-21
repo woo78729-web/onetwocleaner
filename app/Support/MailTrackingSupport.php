@@ -425,6 +425,7 @@ class MailTrackingSupport
     private static function clearScheduleMail(DailySchedule $schedule): void
     {
         $schedule->needs_mail = false;
+        $schedule->mail_pickup = false;
         $schedule->mail_recipient = null;
         $schedule->mail_phone = null;
         $schedule->mail_address = null;
