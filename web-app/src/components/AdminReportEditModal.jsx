@@ -129,17 +129,29 @@ export function AdminReportEditModal({
                 className="field-control"
                 type="number"
                 min="0"
-                max={calculated.plannedUnits}
                 value={draft.completed_units}
                 onChange={(event) => updateDraft({ completed_units: event.target.value })}
                 required
               />
             </label>
             <label className="field">
-              <span className="field-label">未洗台數</span>
-              <input className="field-control" type="number" value={calculated.skippedUnits} readOnly />
+              <span className="field-label">{calculated.unitsExceedPlanned ? '多洗台數' : '未洗台數'}</span>
+              <input
+                className="field-control"
+                type="number"
+                value={calculated.unitsExceedPlanned
+                  ? calculated.completedUnits - calculated.plannedUnits
+                  : calculated.skippedUnits}
+                readOnly
+              />
             </label>
           </div>
+
+          {calculated.unitsExceedPlanned && (
+            <p className="hint">
+              完成台數超過排班預計，儲存後會同步調整排班台數與金額。
+            </p>
+          )}
 
           <div className="field employee-report-pricing">
             <span className="field-label">台數與單價（改台數或單台金額都會重算金額與抽成）</span>
@@ -148,7 +160,7 @@ export function AdminReportEditModal({
               onChange={updatePricingLines}
               showTax
               showRemove={false}
-              maxUnits={Math.max(calculated.plannedUnits, calculated.completedUnits, 1)}
+              maxUnits={99}
             />
           </div>
 

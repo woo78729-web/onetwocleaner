@@ -138,8 +138,10 @@ function getEffectivePricingLines(schedule, draft, completedUnits, plannedUnits)
 export function calculateEmployeeReportDraft(schedule, draft) {
   const plannedUnits = Number(schedule?.ac_units || 0);
   const completedUnits = Math.max(0, Number(draft.completed_units || 0));
-  const skippedUnits = Math.max(0, plannedUnits - completedUnits);
   const unitMismatch = completedUnits !== plannedUnits;
+  const skippedUnits = Math.max(0, plannedUnits - completedUnits);
+  const extraUnits = Math.max(0, completedUnits - plannedUnits);
+  const unitsExceedPlanned = extraUnits > 0;
   const hasTax = Boolean(draft.has_tax);
   const needsInvoiceAndMail = Boolean(draft.needs_invoice_and_mail);
   const needsReceiptAndMail = Boolean(draft.needs_receipt_and_mail);
@@ -160,6 +162,8 @@ export function calculateEmployeeReportDraft(schedule, draft) {
     plannedUnits,
     completedUnits,
     skippedUnits,
+    extraUnits,
+    unitsExceedPlanned,
     unitMismatch,
     pricingLines,
     needsInvoice,
