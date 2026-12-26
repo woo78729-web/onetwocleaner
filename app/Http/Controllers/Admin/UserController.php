@@ -31,6 +31,7 @@ class UserController extends Controller
                 'name',
                 'phone',
                 'line_user_id',
+                'receives_office_reminders',
                 'bank_account',
                 'clothing_size',
                 'avatar_path',
@@ -57,6 +58,7 @@ class UserController extends Controller
             'bank_account' => ['nullable', 'string', 'max:100'],
             'clothing_size' => ['nullable', Rule::in(ClothingSize::OPTIONS)],
             'google_email' => ['nullable', 'email', 'max:255', Rule::unique('users', 'google_email')->whereNull('deleted_at')],
+            'receives_office_reminders' => ['sometimes', 'boolean'],
         ]);
 
         $account = trim($validated['account']);
@@ -71,6 +73,7 @@ class UserController extends Controller
             'clothing_size' => $validated['clothing_size'] ?? null,
             'google_email' => $googleEmail,
             'role' => $validated['role'],
+            'receives_office_reminders' => (bool) ($validated['receives_office_reminders'] ?? false),
             'is_active' => true,
             'rules_accepted_at' => $validated['role'] === 'employee' ? null : now(),
             'must_change_password' => $validated['role'] === 'employee',
@@ -108,6 +111,7 @@ class UserController extends Controller
             'google_email' => ['sometimes', 'nullable', 'email', 'max:255', Rule::unique('users', 'google_email')->ignore($user->id)->whereNull('deleted_at')],
             'password' => ['sometimes', 'string', 'min:6'],
             'is_active' => ['sometimes', 'boolean'],
+            'receives_office_reminders' => ['sometimes', 'boolean'],
         ]);
 
         $actor = $request->user();
@@ -227,6 +231,7 @@ class UserController extends Controller
             'phone' => $user->phone,
             'line_user_id' => $user->line_user_id,
             'line_bound' => filled($user->line_user_id),
+            'receives_office_reminders' => (bool) $user->receives_office_reminders,
             'bank_account' => $user->bank_account,
             'clothing_size' => $user->clothing_size,
             'avatar_url' => $user->avatar_url,
