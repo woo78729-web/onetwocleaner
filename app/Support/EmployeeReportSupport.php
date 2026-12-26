@@ -343,6 +343,9 @@ class EmployeeReportSupport
 
         return [
             'id' => $schedule->id,
+            'user_id' => $schedule->user_id,
+            'schedule_kind' => $schedule->schedule_kind,
+            'cleaning_project_id' => $schedule->cleaning_project_id,
             'work_date' => $schedule->work_date?->format('Y-m-d') ?? (string) $schedule->work_date,
             'customer_name' => $schedule->customer_name,
             'customer_address' => $schedule->customer_address,
