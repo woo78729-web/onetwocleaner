@@ -18,6 +18,7 @@ preloadAdminHome();
 const AdminReportsPage = lazy(lazyRetry(() => import('./pages/AdminReportsPage')));
 const AdminAdRevenueReportPage = lazy(lazyRetry(() => import('./pages/AdminAdRevenueReportPage')));
 const AdminAccountingPage = lazy(lazyRetry(() => import('./pages/AdminAccountingPage')));
+const AdminMonthDataRepairPage = lazy(lazyRetry(() => import('./pages/AdminMonthDataRepairPage')));
 const AdminPerformancePage = lazy(lazyRetry(() => import('./pages/AdminPerformancePage')));
 const AdminStaffPage = lazy(lazyRetry(() => import('./pages/AdminStaffPage')));
 const AdminRegionalSchedulingPage = lazy(lazyRetry(() => import('./pages/AdminRegionalSchedulingPage')));
@@ -72,6 +73,10 @@ export default function App() {
                   <Route element={<ProtectedRoute permission="accounting.manage" />}>
                     <Route path="/admin/accounting" element={<AdminAccountingPage />} />
                     <Route path="/admin/performance" element={<AdminPerformancePage />} />
+                  </Route>
+
+                  <Route element={<ProtectedRoute permission="data.repair" />}>
+                    <Route path="/admin/data-repair" element={<AdminMonthDataRepairPage />} />
                   </Route>
 
                   <Route element={<ProtectedRoute permission="staff.manage" />}>
